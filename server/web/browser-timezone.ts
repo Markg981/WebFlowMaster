@@ -16,7 +16,12 @@
 export const SKEW_ZONES = ['Etc/GMT-14', 'Etc/GMT+12'] as const;
 
 const dayIn = (zone: string, at: Date): string =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(at);
 
 /** Whether a zone name is known to this runtime (Playwright takes the same IANA names). */
 export function isZone(zone: string): boolean {
@@ -31,12 +36,20 @@ export function isZone(zone: string): boolean {
 /** Minutes from `at` during which `zone` stays on another date than `server` (0 when it is on the same date). */
 export function skewMinutes(zone: string, server: string, at: Date): number {
   let m = 0;
-  while (m < 24 * 60 && dayIn(zone, new Date(at.getTime() + m * 60_000)) !== dayIn(server, new Date(at.getTime() + m * 60_000))) m += 15;
+  while (
+    m < 24 * 60 &&
+    dayIn(zone, new Date(at.getTime() + m * 60_000)) !==
+      dayIn(server, new Date(at.getTime() + m * 60_000))
+  )
+    m += 15;
   return m;
 }
 
 /** The zone a session's context is opened in, or undefined for the browser's own. Throws on a value it cannot use. */
-export function browserTimezone(value: string | undefined = process.env.WFM_BROWSER_TIMEZONE, at: Date = new Date()): string | undefined {
+export function browserTimezone(
+  value: string | undefined = process.env.WFM_BROWSER_TIMEZONE,
+  at: Date = new Date(),
+): string | undefined {
   const v = value?.trim();
   if (!v) return undefined;
   if (!v.startsWith('skew:')) {
@@ -44,7 +57,10 @@ export function browserTimezone(value: string | undefined = process.env.WFM_BROW
     return v;
   }
   const server = v.slice('skew:'.length).trim();
-  if (!isZone(server)) throw new Error(`WFM_BROWSER_TIMEZONE: "${server}" (after skew:) is not a time zone`);
-  const best = SKEW_ZONES.map((zone) => ({ zone, minutes: skewMinutes(zone, server, at) })).sort((a, b) => b.minutes - a.minutes)[0];
+  if (!isZone(server))
+    throw new Error(`WFM_BROWSER_TIMEZONE: "${server}" (after skew:) is not a time zone`);
+  const best = SKEW_ZONES.map((zone) => ({ zone, minutes: skewMinutes(zone, server, at) })).sort(
+    (a, b) => b.minutes - a.minutes,
+  )[0];
   return best.minutes > 0 ? best.zone : undefined;
 }

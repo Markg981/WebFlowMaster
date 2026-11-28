@@ -68,9 +68,13 @@ describe('contextOptionsFor', () => {
       expect(contextOptionsFor({ browser: chromium }).timezoneId).toBeUndefined();
       process.env.WFM_BROWSER_TIMEZONE = 'Asia/Karachi';
       expect(contextOptionsFor({ browser: chromium }).timezoneId).toBe('Asia/Karachi');
-      expect(contextOptionsFor({ browser: chromium, context: { timezoneId: 'UTC' } }).timezoneId).toBe('UTC');
+      expect(
+        contextOptionsFor({ browser: chromium, context: { timezoneId: 'UTC' } }).timezoneId,
+      ).toBe('UTC');
       process.env.WFM_BROWSER_TIMEZONE = 'skew:Asia/Karachi';
-      expect(['Etc/GMT-14', 'Etc/GMT+12']).toContain(contextOptionsFor({ browser: chromium }).timezoneId);
+      expect(['Etc/GMT-14', 'Etc/GMT+12']).toContain(
+        contextOptionsFor({ browser: chromium }).timezoneId,
+      );
     } finally {
       if (before === undefined) delete process.env.WFM_BROWSER_TIMEZONE;
       else process.env.WFM_BROWSER_TIMEZONE = before;

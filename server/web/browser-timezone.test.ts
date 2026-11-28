@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { browserTimezone, skewMinutes, SKEW_ZONES } from './browser-timezone';
 
 const dayIn = (zone: string, at: Date) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(at);
 
 describe('browserTimezone', () => {
   it('leaves the browser zone alone when unset', () => {
@@ -32,7 +37,9 @@ describe('browserTimezone', () => {
     const at = new Date(Date.UTC(2026, 10, 28, 9, 0));
     const zone = browserTimezone('skew:Asia/Karachi', at)!;
     const other = SKEW_ZONES.find((z) => z !== zone)!;
-    expect(skewMinutes(zone, 'Asia/Karachi', at)).toBeGreaterThanOrEqual(skewMinutes(other, 'Asia/Karachi', at));
+    expect(skewMinutes(zone, 'Asia/Karachi', at)).toBeGreaterThanOrEqual(
+      skewMinutes(other, 'Asia/Karachi', at),
+    );
     expect(skewMinutes(zone, 'Asia/Karachi', at)).toBeGreaterThanOrEqual(60);
   });
 });
