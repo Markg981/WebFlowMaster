@@ -1449,12 +1449,17 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
             (node as HTMLElement).getClientRects().length > 0,
         )
         .map((node) =>
-          node instanceof HTMLInputElement ||
-          node instanceof HTMLTextAreaElement ||
+          // A list shows the label of the chosen option; its value attribute is a key the
+          // framework picks ("?" for AngularJS on an unknown model, "" or an id elsewhere), so
+          // the same page in two technologies would read differently (TD-021).
           node instanceof HTMLSelectElement
-            ? node instanceof HTMLInputElement && node.type === 'password'
-              ? ''
-              : node.value
+            ? Array.from(node.selectedOptions)
+                .map((option) => option.label.trim())
+                .join(' ')
+            : node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
+              ? node instanceof HTMLInputElement && node.type === 'password'
+                ? ''
+                : node.value
             : // The labels of an SVG chart are text in the page, those of a canvas chart are not:
               // the same chart in either technology must read the same, so SVG text is left out
               // (as checkpointTable does, TD-010).

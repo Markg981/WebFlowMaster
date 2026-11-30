@@ -1232,6 +1232,37 @@ describe('checkpointText on a selector that also matches hidden nodes (TD-008)',
   });
 });
 
+describe('checkpointText on a <select> (TD-021)', () => {
+  it('records the label of the chosen option, not its value attribute', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      // AngularJS gives the option it picks for a model it does not know the value "?"; another
+      // framework gives "" or an id. The page shows the same label either way.
+      await page.setContent(
+        '<select id="a"><option value="?" selected>[Report] RJ test</option></select>' +
+          '<select id="b"><option value="">other</option><option value="94" selected>[Report] RJ test</option></select>' +
+          '<select id="c"><option value="1">first</option></select>',
+      );
+      const read = async (selector: string) => {
+        const step = {
+          id: 's1',
+          action: { id: 'checkpointText', name: 'Checkpoint text' },
+          value: 'sel',
+          targetElement: { selector },
+        } as unknown as MappedTestStep;
+        const outcome = await executeStep({ page }, step);
+        return (outcome.checkpoint?.data as { texts: string[] }).texts;
+      };
+      expect(await read('#a')).toEqual(['[Report] RJ test']);
+      expect(await read('#b')).toEqual(['[Report] RJ test']);
+      expect(await read('#c')).toEqual(['first']);
+    } finally {
+      await browser.close().catch(() => {});
+    }
+  });
+});
+
 describe('queued dialog answers nobody consumed', () => {
   it('are counted so the run can report them', async () => {
     const { queueDialogAnswer, unusedDialogAnswers } = await import('./step-executor');
