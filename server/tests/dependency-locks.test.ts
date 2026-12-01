@@ -23,7 +23,8 @@ const LOCKS = ['package-lock.json'];
 
 /**
  * monaco-editor 0.57.0 runs its own copy of dompurify 3.4.15 (vs/base/browser/dompurify), affected
- * by GHSA-p98j-92pf-mc4p and GHSA-6688-9rhm-gjv2, and imports nothing else. client/monaco-dompurify.ts
+ * by GHSA-p98j-92pf-mc4p and GHSA-6688-9rhm-gjv2, and imports nothing else (0.58.0 bundles 3.4.17,
+ * the swap stays so a later regression of the vendored copy cannot ship). client/monaco-dompurify.ts
  * points that import at the dompurify the client installs, in the build and in the dev pre-bundle;
  * these checks fail when the swap would stop happening or would bring back an affected version.
  */
@@ -62,7 +63,8 @@ describe('the dependency lockfiles', () => {
 
 describe("Monaco's bundled dompurify", () => {
   const monaco = 'node_modules/monaco-editor/esm/vs/base/browser';
-  const bundled = /version\s*=\s*'(\d+\.\d+\.\d+)'/.exec(
+  // 0.57 writes the version in single quotes, 0.58 in double quotes.
+  const bundled = /version\s*=\s*['"](\d+\.\d+\.\d+)['"]/.exec(
     readText(`${monaco}/dompurify/dompurify.js`),
   )?.[1];
   // The copy the client resolves: its own when npm nests it, the hoisted one otherwise.
@@ -73,8 +75,9 @@ describe("Monaco's bundled dompurify", () => {
 
   it('is imported from where the client build swaps it', () => {
     expect(bundled).toBeTruthy();
-    expect(readText(`${monaco}/domSanitize.js`)).toContain(
-      `import purify from './dompurify/dompurify.js'`,
+    // The binding name changes between releases (purify, purify_default); the path is what the swap matches.
+    expect(readText(`${monaco}/domSanitize.js`)).toMatch(
+      /import \w+ from '\.\/dompurify\/dompurify\.js'/,
     );
     expect(readText('client/vite.config.ts')).toMatch(/plugins:\s*\[monacoDompurify\(\)/);
   });
