@@ -64,7 +64,6 @@
     "react-hook-form": "^7.92.0",
     "react-i18next": "^17.1.11",
     "react-icons": "^5.7.0",
-    "react-resizable-panels": "^2.1.7",
     "recharts": "^3.11.2",
     "tailwind-merge": "^3.7.1",
     "tailwindcss-animate": "^1.0.7",
