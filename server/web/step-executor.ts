@@ -1437,6 +1437,14 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
 
     const matches = rt.locator(target.selector);
     await matches.first().waitFor({ state: 'attached', timeout: rt.timeoutMs });
+    // A framework may attach a node before it fills and shows it: wait (briefly) until one match
+    // is rendered with text, so the read below does not find only hidden or empty nodes (TD-023).
+    // A page that never shows one is read as it is, as before.
+    await matches
+      .filter({ hasText: /\S/ })
+      .first()
+      .waitFor({ state: 'visible', timeout: Math.min(rt.timeoutMs, 3000) })
+      .catch(() => undefined);
     const texts = await matches.evaluateAll((nodes) =>
       nodes
         // innerText of a node that is not rendered (display:none, or inside such a node) returns

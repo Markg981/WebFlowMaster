@@ -1263,6 +1263,33 @@ describe('checkpointText on a <select> (TD-021)', () => {
   });
 });
 
+describe('checkpointText on a node that is attached before it is shown (TD-023)', () => {
+  it('waits for the text to be visible instead of recording []', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      // A date trigger the framework attaches empty and hidden, then fills and shows.
+      await page.setContent(
+        '<button id="d" style="display:none"></button>' +
+          '<script>setTimeout(() => {' +
+          'const b = document.getElementById("d"); b.textContent = " 7D "; b.style.display = "";' +
+          '}, 600);</script>',
+      );
+      const step = {
+        id: 's1',
+        action: { id: 'checkpointText', name: 'Checkpoint text' },
+        value: 'date-filter',
+        targetElement: { selector: '#d' },
+      } as unknown as MappedTestStep;
+      const outcome = await executeStep({ page }, step);
+      const texts = (outcome.checkpoint?.data as { texts: string[] }).texts;
+      expect(texts.map((t) => t.trim())).toEqual(['7D']);
+    } finally {
+      await browser.close().catch(() => {});
+    }
+  });
+});
+
 describe('queued dialog answers nobody consumed', () => {
   it('are counted so the run can report them', async () => {
     const { queueDialogAnswer, unusedDialogAnswers } = await import('./step-executor');
