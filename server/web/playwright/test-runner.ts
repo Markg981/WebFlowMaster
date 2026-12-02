@@ -877,6 +877,11 @@ export class TestRunner {
             // Which of the test's steps this was, so a fix proposed from the report can be put
             // back into that step (client/src/components/reports/FailureAnalysisDialog.tsx).
             stepId: typeof step.id === 'string' ? step.id : undefined,
+            // Its place in the test's definition: a comparison pairs id-less steps by it, so a
+            // branch one side skipped does not shift the steps after it (TD-028).
+            stepIndex: i,
+            // What an `if` decided, for the same pairing (a false condition logs no branch).
+            ...(typeof flowOutcome.condition === 'boolean' ? { condition: flowOutcome.condition } : {}),
             calledFrom:
               typeof (step as { calledFrom?: unknown }).calledFrom === 'string'
                 ? (step as { calledFrom?: string }).calledFrom

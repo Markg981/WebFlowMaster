@@ -1,6 +1,6 @@
 import { stepListOf } from '@shared/mobile';
 import type { CheckpointCapture } from '@shared/comparison';
-import { END_IF_ACTION, IF_ACTION } from '@shared/flow';
+import { ELSE_ACTION, END_IF_ACTION, IF_ACTION } from '@shared/flow';
 
 /** One step of a stored result, as the comparison reads it. */
 export interface ComparedStep {
@@ -18,7 +18,8 @@ export interface ComparedStep {
    * The step ran inside an `if` … `endIf` branch (the `endIf` included): a step the other side
    * skipped because its condition went the other way, not a step it failed to reach.
    */
-  inBranch?: boolean;
+  inBranch?: boolean;  /** Where the step sits in the test's definition, when the runner recorded it (TD-028). */
+  stepIndex?: number | null;
 }
 
 function isCheckpoint(value: unknown): value is CheckpointCapture {
@@ -26,12 +27,25 @@ function isCheckpoint(value: unknown): value is CheckpointCapture {
   return !!c && typeof c === 'object' && typeof c.name === 'string' && typeof c.kind === 'string';
 }
 
+/** Whether an `if` step of the log took its branch: the recorded condition, else what its detail says. */
+function branchTaken(step: Record<string, unknown>): boolean {
+  if (typeof step.condition === 'boolean') return step.condition;
+  const detail = typeof step.details === 'string' ? step.details : '';
+  return !/\bfalse, skipping them\b/.test(detail);
+}
+
 /**
  * The steps of a result's detailed_log, with the reader the report uses (`stepListOf`).
  *
- * A step is keyed by its own id when it has one, its position otherwise, plus how many times that
- * key came before: a step group called twice repeats its ids, and the second call pairs with the
- * second call.
+ * A step is keyed by its own id when it has one, its place in the test otherwise, plus how many
+ * times that key came before: a step group called twice repeats its ids, and the second call
+ * pairs with the second call.
+ *
+ * The place in the test is the definition index the runner records (`stepIndex`), which does not
+ * move when one side skips an `if` branch the other side ran (TD-028: the legacy took the branch of
+ * a modal the Angular 22 page never shows, every later step shifted by the branch length and the
+ * comparison read "passed vs null"). Logs written before that field fall back to the position
+ * among the steps outside a branch.
  */
 export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep[] {
   if (!detailedLog) return [];
@@ -44,19 +58,33 @@ export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep
   if (!Array.isArray(parsed)) return [];
   const seen = new Map<string, number>();
   const steps: ComparedStep[] = [];
-  // How many `if` blocks are open at this point of the log. A false condition jumps past its
-  // `endIf`, so only the side that took the branch logs what is inside it.
+  // How many `if` branches are open at this point of the log. A false condition jumps past its
+  // `endIf` (server/runtime/flow-cursor.ts), so that `if` opens nothing; an `else` is logged only
+  // at the end of the branch that ran, and the cursor then jumps past the `endIf`: it closes it.
   let openIfs = 0;
+  // Fallback position (no stepIndex): the steps outside a branch count, the steps inside one are
+  // keyed by the branch they sit in and their place in it.
+  let outside = 0;
+  let inside = 0;
   parsed.forEach((raw, index) => {
     if (!raw || typeof raw !== 'object') return;
     const step = raw as Record<string, unknown>;
     const type = typeof step.type === 'string' ? step.type : null;
     const inBranch = openIfs > 0;
-    if (type === IF_ACTION) openIfs += 1;
-    else if (type === END_IF_ACTION && openIfs > 0) openIfs -= 1;
+    if (type === IF_ACTION) {
+      if (branchTaken(step)) openIfs += 1;
+    } else if ((type === END_IF_ACTION || type === ELSE_ACTION) && openIfs > 0) openIfs -= 1;
+    const position = inBranch ? `${outside}.${inside++}` : `${outside++}`;
+    if (!inBranch) inside = 0;
     const stepId = typeof step.stepId === 'string' && step.stepId ? step.stepId : null;
+    const stepIndex =
+      typeof step.stepIndex === 'number' && Number.isInteger(step.stepIndex) ? step.stepIndex : null;
     const calledFrom = typeof step.calledFrom === 'string' ? step.calledFrom : '';
-    const base = stepId ? `${calledFrom}/${stepId}` : `#${index}`;
+    const base = stepId
+      ? `${calledFrom}/${stepId}`
+      : stepIndex !== null
+        ? `${calledFrom}#s${stepIndex}`
+        : `#${position}`;
     const occurrence = seen.get(base) ?? 0;
     seen.set(base, occurrence + 1);
     steps.push({
@@ -72,6 +100,7 @@ export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep
           ? step.durationMs
           : null,
       inBranch,
+      stepIndex,
     });
   });
   return steps;

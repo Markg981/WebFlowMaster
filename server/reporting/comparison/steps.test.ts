@@ -49,6 +49,31 @@ describe('stepsOfLog', () => {
     );
     expect(steps.map((s) => s.inBranch)).toEqual([false, false, true, true, true, true, false]);
   });
+
+  it('keys id-less steps by their place in the test when the runner recorded it (TD-028)', () => {
+    const steps = stepsOfLog(
+      log([
+        { type: 'click', stepIndex: 0 },
+        { type: 'if', stepIndex: 1, condition: false },
+        { type: 'click', stepIndex: 4 },
+        { type: 'click', stepIndex: 4 },
+      ]),
+    );
+    expect(steps.map((s) => s.key)).toEqual(['#s0@0', '#s1@0', '#s4@0', '#s4@1']);
+    expect(steps.map((s) => s.inBranch)).toEqual([false, false, false, false]);
+  });
+
+  it('closes a branch at its else: the cursor then jumps past the endIf', () => {
+    const steps = stepsOfLog(
+      log([
+        { stepId: 'if1', type: 'if', condition: true },
+        { stepId: 'b', type: 'click' },
+        { stepId: 'el', type: 'else' },
+        { stepId: 'c', type: 'click' },
+      ]),
+    );
+    expect(steps.map((s) => s.inBranch)).toEqual([false, true, true, false]);
+  });
 });
 
 describe('pairSteps', () => {
