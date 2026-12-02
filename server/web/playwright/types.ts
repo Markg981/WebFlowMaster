@@ -90,6 +90,10 @@ export interface StepResult {
   stepId?: string;
   /** The step-group call the step came from: its id is the group's, not the test's. */
   calledFrom?: string;
+  /** The step's place in the test's definition (the flow cursor's index), for pairing (TD-028). */
+  stepIndex?: number;
+  /** What an `if` step's condition decided; absent for every other step. */
+  condition?: boolean;
   selector?: string | null;
   value?: string | null;
   status: 'passed' | 'failed';
