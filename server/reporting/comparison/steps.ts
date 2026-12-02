@@ -18,7 +18,8 @@ export interface ComparedStep {
    * The step ran inside an `if` … `endIf` branch (the `endIf` included): a step the other side
    * skipped because its condition went the other way, not a step it failed to reach.
    */
-  inBranch?: boolean;  /** Where the step sits in the test's definition, when the runner recorded it (TD-028). */
+  inBranch?: boolean;
+  /** Where the step sits in the test's definition, when the runner recorded it (TD-028). */
   stepIndex?: number | null;
 }
 
@@ -78,7 +79,9 @@ export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep
     if (!inBranch) inside = 0;
     const stepId = typeof step.stepId === 'string' && step.stepId ? step.stepId : null;
     const stepIndex =
-      typeof step.stepIndex === 'number' && Number.isInteger(step.stepIndex) ? step.stepIndex : null;
+      typeof step.stepIndex === 'number' && Number.isInteger(step.stepIndex)
+        ? step.stepIndex
+        : null;
     const calledFrom = typeof step.calledFrom === 'string' ? step.calledFrom : '';
     const base = stepId
       ? `${calledFrom}/${stepId}`

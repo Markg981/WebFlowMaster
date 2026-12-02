@@ -881,7 +881,9 @@ export class TestRunner {
             // branch one side skipped does not shift the steps after it (TD-028).
             stepIndex: i,
             // What an `if` decided, for the same pairing (a false condition logs no branch).
-            ...(typeof flowOutcome.condition === 'boolean' ? { condition: flowOutcome.condition } : {}),
+            ...(typeof flowOutcome.condition === 'boolean'
+              ? { condition: flowOutcome.condition }
+              : {}),
             calledFrom:
               typeof (step as { calledFrom?: unknown }).calledFrom === 'string'
                 ? (step as { calledFrom?: string }).calledFrom
