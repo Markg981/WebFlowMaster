@@ -1,5 +1,81 @@
 import { describe, expect, it } from 'vitest';
-import { shownPair } from './comparison-report-html';
+import { ComparisonPolicySchema, type ComparisonDifference } from '@shared/comparison';
+import { renderComparisonReportHtml, shownPair } from './comparison-report-html';
+import type { ComparisonReportModel, ComparisonReportResult } from './comparison-report-model';
+
+describe('equivalent results are explained (TD-030)', () => {
+  const diff: ComparisonDifference = {
+    stepId: 's7',
+    stepIndex: 6,
+    checkpoint: null,
+    kind: 'visual',
+    path: 'screenshot',
+    baseline: { ratio: 0.034 },
+    candidate: { ratio: 0.034 },
+    severity: 'informative',
+  };
+  const result = (name: string, verdict: string, differences: ComparisonDifference[]) =>
+    ({
+      testName: name,
+      testType: null,
+      browser: null,
+      module: null,
+      component: null,
+      verdict,
+      reviewStatus: 'open',
+      reviewedBy: null,
+      reviewedAt: null,
+      reviewNote: null,
+      baselineDurationMs: 1,
+      candidateDurationMs: 1,
+      hidden: false,
+      differenceCount: differences.length,
+      differences,
+    }) as ComparisonReportResult;
+  const side = {
+    environmentName: 'e',
+    url: null,
+    executionId: null,
+    status: null,
+    startedAt: null,
+    completedAt: null,
+  };
+  const model = (results: ComparisonReportResult[]) =>
+    ({
+      comparisonId: 'c',
+      name: 'n',
+      planId: 'p',
+      planName: null,
+      mode: 'm',
+      status: 'completed',
+      verdict: null,
+      failureMessage: null,
+      policy: ComparisonPolicySchema.parse({}),
+      summary: null,
+      requestedBy: null,
+      createdAt: new Date(0),
+      completedAt: null,
+      baseline: side,
+      candidate: side,
+      recordedUrl: null,
+      results,
+      omittedResults: 0,
+    }) as ComparisonReportModel;
+
+  it('lists the informative differences of an equivalent test under it', () => {
+    const html = renderComparisonReportHtml(model([result('T-equivalent', 'equivalent', [diff])]));
+    expect(html).toContain('Differences and reviews (1)');
+    expect(html).toContain('informative');
+    expect(html).toContain('s7');
+    expect(html).not.toContain('Every test behaved the same');
+  });
+
+  it('keeps an identical test out of the list', () => {
+    const html = renderComparisonReportHtml(model([result('T-same', 'identical', [])]));
+    expect(html).toContain('Differences and reviews (0)');
+    expect(html).toContain('Every test behaved the same');
+  });
+});
 
 describe('shownPair (TD-011)', () => {
   const head = 'x'.repeat(350);

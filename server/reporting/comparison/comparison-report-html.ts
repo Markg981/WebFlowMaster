@@ -179,7 +179,11 @@ export function renderComparisonReportHtml(
     : `<span class="verdict v-other">${escapeHtml(model.status)}</span>`;
   const summary = model.summary;
   const attention = model.results.filter(
-    (r) => r.verdict !== 'identical' && r.verdict !== 'equivalent',
+    // An equivalent test is listed when it carries informative differences, so the export says
+    // what made it not identical (TD-030).
+    (r) =>
+      (r.verdict !== 'identical' && r.verdict !== 'equivalent') ||
+      (r.verdict === 'equivalent' && (r.differenceCount > 0 || r.differences.length > 0)),
   );
   const sideRow = (label: string, side: ComparisonReportModel['baseline']) =>
     `<dt>${label}</dt><dd>${escapeHtml(side.environmentName)}${side.url ? ` · <span class="mono">${escapeHtml(side.url)}</span>` : ''} · <span class="mono">${escapeHtml(side.executionId ?? 'not started')}</span>${side.status ? ` · ${escapeHtml(side.status)}` : ''}${side.startedAt ? ` · ${when(side.startedAt)} → ${when(side.completedAt)}` : ''}</dd>`;
