@@ -51,6 +51,16 @@ export class SharedRateLimitStore implements Store {
     return false;
   }
 
+  /**
+   * Read by express-rate-limit to tell its stores apart when it checks that a request is counted
+   * once. Without it every limit of this class (session, heavy, sensitive…) looked like one store,
+   * and a request that passes two of them for the same user was reported as counted twice
+   * (ERR_ERL_DOUBLE_COUNT) although each counts in its own `ratelimit:<name>:` key (TD-033).
+   */
+  get prefix() {
+    return `${this.name}:`;
+  }
+
   init(options: Options) {
     this.windowMs = options.windowMs;
     this.memory.init(options);

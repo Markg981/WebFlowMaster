@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import rateLimit from 'express-rate-limit';
@@ -96,5 +96,37 @@ describe('SharedRateLimitStore', () => {
     await request(webProcess(() => null, 1))
       .get('/')
       .expect(200);
+  });
+});
+
+/** express-rate-limit logs its ValidationError with console.error. */
+function isDoubleCount(call: unknown[]): boolean {
+  const error = call[0] as { code?: string } | undefined;
+  return error?.code === 'ERR_ERL_DOUBLE_COUNT' || String(call[0]).includes('more than once');
+}
+
+describe('two limits on one request (TD-033)', () => {
+  it('are told apart by their prefix, so the double-count check stays quiet', async () => {
+    const { client } = fakeRedis();
+    const session = new SharedRateLimitStore('session', () => client);
+    const heavy = new SharedRateLimitStore('heavy', () => client);
+    expect(session.prefix).toBe('session:');
+    expect(heavy.prefix).toBe('heavy:');
+
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const byUser = { keyGenerator: () => 'user:1', windowMs: 60_000, limit: 100 };
+    const app = express();
+    app.get(
+      '/x',
+      rateLimit({ ...byUser, store: session }),
+      rateLimit({ ...byUser, store: heavy }),
+      (_req, res) => {
+        res.send('ok');
+      },
+    );
+    await request(app).get('/x').expect(200);
+    const doubleCount = errors.mock.calls.some(isDoubleCount);
+    errors.mockRestore();
+    expect(doubleCount).toBe(false);
   });
 });
