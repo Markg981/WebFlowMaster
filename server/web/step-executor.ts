@@ -1437,6 +1437,14 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
 
     const matches = rt.locator(target.selector);
     await matches.first().waitFor({ state: 'attached', timeout: rt.timeoutMs });
+    // A framework may attach a node before it fills and shows it: wait (briefly) until one match
+    // is rendered with text, so the read below does not find only hidden or empty nodes (TD-023).
+    // A page that never shows one is read as it is, as before.
+    await matches
+      .filter({ hasText: /\S/ })
+      .first()
+      .waitFor({ state: 'visible', timeout: Math.min(rt.timeoutMs, 3000) })
+      .catch(() => undefined);
     const texts = await matches.evaluateAll((nodes) =>
       nodes
         // innerText of a node that is not rendered (display:none, or inside such a node) returns
@@ -1449,24 +1457,29 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
             (node as HTMLElement).getClientRects().length > 0,
         )
         .map((node) =>
-          node instanceof HTMLInputElement ||
-          node instanceof HTMLTextAreaElement ||
+          // A list shows the label of the chosen option; its value attribute is a key the
+          // framework picks ("?" for AngularJS on an unknown model, "" or an id elsewhere), so
+          // the same page in two technologies would read differently (TD-021).
           node instanceof HTMLSelectElement
-            ? node instanceof HTMLInputElement && node.type === 'password'
-              ? ''
-              : node.value
-            : // The labels of an SVG chart are text in the page, those of a canvas chart are not:
-              // the same chart in either technology must read the same, so SVG text is left out
-              // (as checkpointTable does, TD-010).
-              node instanceof SVGElement
-              ? ''
-              : node.querySelector('svg')
-                ? (() => {
-                    const copy = node.cloneNode(true) as Element;
-                    copy.querySelectorAll('svg').forEach((svg) => svg.remove());
-                    return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
-                  })()
-                : ((node as HTMLElement).innerText ?? node.textContent ?? ''),
+            ? Array.from(node.selectedOptions)
+                .map((option) => option.label.trim())
+                .join(' ')
+            : node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
+              ? node instanceof HTMLInputElement && node.type === 'password'
+                ? ''
+                : node.value
+              : // The labels of an SVG chart are text in the page, those of a canvas chart are not:
+                // the same chart in either technology must read the same, so SVG text is left out
+                // (as checkpointTable does, TD-010).
+                node instanceof SVGElement
+                ? ''
+                : node.querySelector('svg')
+                  ? (() => {
+                      const copy = node.cloneNode(true) as Element;
+                      copy.querySelectorAll('svg').forEach((svg) => svg.remove());
+                      return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+                    })()
+                  : ((node as HTMLElement).innerText ?? node.textContent ?? ''),
         ),
     );
     const checkpoint = textCheckpoint(name, texts);
