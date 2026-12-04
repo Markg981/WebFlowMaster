@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright';
 import { egressPolicyDeps } from '../platform/egress-policy';
-import { vetDatabaseTarget, type DatabaseRunner } from './database-step';
+import { pickDatabaseAddress, vetDatabaseTarget, type DatabaseRunner } from './database-step';
 import { executeStep, type ExecutableStep } from '../web/step-executor';
 
 /** The queryDatabase step goes through the egress policy before any driver is invoked (audit A-01). */
@@ -74,5 +74,42 @@ describe('queryDatabase and the egress policy', () => {
     await expect(
       vetDatabaseTarget('mysql', 'mysql://u:secretpw@h/x?socketPath=/tmp/s.sock'),
     ).resolves.toBeDefined();
+  });
+});
+
+describe('the address handed to the driver', () => {
+  it('skips an IPv6 link-local answer and prefers IPv4 (a machine name on Windows)', async () => {
+    vi.stubEnv('EGRESS_PRIVATE_TARGETS', 'allow');
+    egressPolicyDeps.lookupAll = async () => [
+      { address: 'fe80::66d3:5ff1:916c:461c', family: 6 },
+      { address: '10.0.0.35', family: 4 },
+    ];
+    const target = await vetDatabaseTarget(
+      'sqlserver',
+      'sqlserver://u:secretpw@itgall13836:1433/x',
+    );
+    expect(target.ip).toBe('10.0.0.35');
+  });
+
+  it('keeps a routable IPv6 when there is no IPv4', () => {
+    expect(
+      pickDatabaseAddress([
+        { address: 'fe80::1', family: 6 },
+        { address: '2001:db8::5', family: 6 },
+      ]),
+    ).toBe('2001:db8::5');
+  });
+
+  it('keeps the first answer when only link-local is left, so the driver reports it', () => {
+    expect(pickDatabaseAddress([{ address: 'fe80::1', family: 6 }])).toBe('fe80::1');
+  });
+
+  it('prefers IPv4 over a routable IPv6', () => {
+    expect(
+      pickDatabaseAddress([
+        { address: '::1', family: 6 },
+        { address: '127.0.0.1', family: 4 },
+      ]),
+    ).toBe('127.0.0.1');
   });
 });
