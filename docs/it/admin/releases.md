@@ -319,7 +319,7 @@ dipendenze.
 ### Correzioni della base ed evidenze delle immagini
 
 Ogni stage di build/runtime applica `deployment/releases/harden-base.sh`. Installa
-le versioni Ubuntu esatte `3.5.5-1ubuntu3.7` di libssl3t64, openssl e
+le versioni Ubuntu esatte `3.5.5-1ubuntu3.8` di libssl3t64, openssl e
 openssl-provider-legacy, e `8.18.0-1ubuntu2.8` di curl, libcurl4t64 e
 libcurl3t64-gnutls (CVE-2026-92392), e `1.2.0-3ubuntu0.1` di libbrotli1
 (CVE-2026-111497), e `3.2.1ubuntu0.1` di apt e libapt-pkg7.0

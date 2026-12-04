@@ -102,7 +102,21 @@ export async function vetDatabaseTarget(
   }
   const port = parsed.port ? Number(parsed.port) : undefined;
   const answers = await resolveVetted(normalizeHostname(host), policy);
-  return { host, port, ip: answers[0]?.address };
+  return { host, port, ip: pickDatabaseAddress(answers) };
+}
+
+/**
+ * The address the driver connects to, among those the name resolved to. A machine name often
+ * resolves to an IPv6 link-local address (fe80::/10) first; without its zone index no driver can
+ * reach it, so taking the first answer made the connection fail at random ("Failed to connect to
+ * fe80::…:1433") while the same name worked on the next run. Link-local IPv6 is skipped and IPv4 is
+ * preferred; when nothing else is left the first answer is kept, so the driver's own error shows.
+ */
+export function pickDatabaseAddress(
+  answers: readonly { address: string; family: number }[],
+): string | undefined {
+  const usable = answers.filter((a) => !(a.family === 6 && /^fe[89ab]/i.test(a.address)));
+  return (usable.find((a) => a.family === 4) ?? usable[0] ?? answers[0])?.address;
 }
 
 export const DATABASE_TIMEOUT_MS = 30_000;
