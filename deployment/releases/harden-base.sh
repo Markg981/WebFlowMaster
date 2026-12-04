@@ -2,7 +2,7 @@
 set -eu
 
 # Fixed Ubuntu 26.04 security packages; never use an unversioned dist-upgrade.
-openssl_version=3.5.5-1ubuntu3.7
+openssl_version=3.5.5-1ubuntu3.8
 curl_version=8.18.0-1ubuntu2.8
 brotli_version=1.2.0-3ubuntu0.1
 apt_version=3.2.1ubuntu0.1

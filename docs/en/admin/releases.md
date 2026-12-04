@@ -312,7 +312,7 @@ scan read. A second lock that Dependabot does not update failed every dependency
 ### Base hardening and image evidence
 
 Every build/runtime stage applies `deployment/releases/harden-base.sh`. It installs
-the exact Ubuntu security versions `3.5.5-1ubuntu3.7` for libssl3t64, openssl and
+the exact Ubuntu security versions `3.5.5-1ubuntu3.8` for libssl3t64, openssl and
 openssl-provider-legacy, and `8.18.0-1ubuntu2.8` for curl, libcurl4t64 and
 libcurl3t64-gnutls (CVE-2026-92392), and `1.2.0-3ubuntu0.1` for libbrotli1
 (CVE-2026-111497), and `3.2.1ubuntu0.1` for apt and libapt-pkg7.0
