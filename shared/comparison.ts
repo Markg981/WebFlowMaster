@@ -447,10 +447,23 @@ export interface ExecutionComparisonRef {
 export interface ComparisonTarget {
   url: string;
   rewriteFrom: string[];
+  /**
+   * Query parameters this side adds over another address of the same origin and path: appended to
+   * every address of `base` in a test, whatever its own query (TD-032).
+   */
+  addQuery?: { base: string; params: string[] };
 }
 
 export const ExecutionComparisonRefSchema = z.object({
   id: z.string().min(1),
   role: z.enum(COMPARISON_ROLES),
-  target: z.object({ url: z.string().min(1), rewriteFrom: z.array(z.string().min(1)) }).optional(),
+  target: z
+    .object({
+      url: z.string().min(1),
+      rewriteFrom: z.array(z.string().min(1)),
+      addQuery: z
+        .object({ base: z.string().min(1), params: z.array(z.string().min(1)).min(1) })
+        .optional(),
+    })
+    .optional(),
 });

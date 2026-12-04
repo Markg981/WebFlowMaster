@@ -105,3 +105,63 @@ describe('the name of a side without an environment', () => {
     expect(comparisonSideLabel('https://host.test:8443/app')).toBe('host.test:8443/app');
   });
 });
+
+describe('a side that adds query parameters to the same page (TD-032)', () => {
+  const page = 'https://dmo.test/core/equipment/operation';
+  const switched = {
+    baselineUrl: `${page}?equipmentRowId=43`,
+    candidateUrl: `${page}?equipmentRowId=43&ng22=ncc`,
+    recordedUrl: `${page}?equipmentRowId=43`,
+  };
+  const candidate = comparisonTargetFor('candidate', switched)!;
+  const baseline = comparisonTargetFor('baseline', switched)!;
+
+  it('records the parameters the candidate adds, and none for the baseline', () => {
+    expect(candidate.addQuery).toEqual({ base: page, params: ['ng22=ncc'] });
+    expect(baseline.addQuery).toBeUndefined();
+  });
+
+  it('opens another record of the same page in the candidate version', () => {
+    expect(retargetText(`${page}?equipmentRowId=75`, candidate)).toBe(
+      `${page}?equipmentRowId=75&ng22=ncc`,
+    );
+    expect(retargetText(`${page}?equipmentRowId=75`, baseline)).toBe(`${page}?equipmentRowId=75`);
+  });
+
+  it('switches the recorded address once, and a page without a query too', () => {
+    expect(retargetText(`${page}?equipmentRowId=43`, candidate)).toBe(
+      `${page}?equipmentRowId=43&ng22=ncc`,
+    );
+    expect(retargetText(page, candidate)).toBe(`${page}?ng22=ncc`);
+  });
+
+  it('leaves other pages alone: a longer path, a longer name, another host', () => {
+    for (const other of [
+      `${page}/detail?x=1`,
+      `${page}-history?x=1`,
+      'https://other.test/core/equipment/operation?equipmentRowId=75',
+    ]) {
+      expect(retargetText(other, candidate)).toBe(other);
+    }
+  });
+
+  it('retargets every string of a definition, inside text too', () => {
+    const definition = {
+      url: `${page}?equipmentRowId=39`,
+      steps: [{ value: `open "${page}?equipmentRowId=24"` }],
+    };
+    expect(retargetDefinition(definition, candidate)).toEqual({
+      url: `${page}?equipmentRowId=39&ng22=ncc`,
+      steps: [{ value: `open "${page}?equipmentRowId=24&ng22=ncc"` }],
+    });
+  });
+
+  it('adds nothing when the side only changes the host or the path', () => {
+    expect(addressesOnly.addQuery).toBeUndefined();
+  });
+});
+
+const addressesOnly = comparisonTargetFor('candidate', {
+  baselineUrl: 'https://dmo.test/netcontent/overfillreport',
+  candidateUrl: 'https://dmo.test/netcontent/ng22/overfillreport',
+})!;

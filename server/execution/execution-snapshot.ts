@@ -132,7 +132,18 @@ export function asComparisonRun(
       // Where this side runs, when the comparison names addresses (shared/comparison-target.ts).
       ...(comparison.target
         ? {
-            target: { url: comparison.target.url, rewriteFrom: [...comparison.target.rewriteFrom] },
+            target: {
+              url: comparison.target.url,
+              rewriteFrom: [...comparison.target.rewriteFrom],
+              ...(comparison.target.addQuery
+                ? {
+                    addQuery: {
+                      base: comparison.target.addQuery.base,
+                      params: [...comparison.target.addQuery.params],
+                    },
+                  }
+                : {}),
+            },
           }
         : {}),
     },
