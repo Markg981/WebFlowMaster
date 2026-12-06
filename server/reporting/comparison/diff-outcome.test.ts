@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { diffOutcome } from './diff-outcome';
+import { diffOutcome, unpairedSteps } from './diff-outcome';
 import { stepsOfLog } from './steps';
 
 const steps = (list: Array<[string, 'passed' | 'failed']>) =>
@@ -102,5 +102,48 @@ describe('diffOutcome', () => {
       );
     const differences = diffOutcome(log(true), log(false));
     expect(differences.filter((d) => d.severity === 'blocking')).toEqual([]);
+  });
+});
+
+describe('diffOutcome — which step (TD-035)', () => {
+  // gstd/wizard-step1, 2026-12-06: "Cancel closes the wizard" read "outcome · whole test · passed → null"
+  // and nobody could say which step of the test had no partner without the two raw logs.
+  const log = (list: Array<Record<string, unknown>>) => stepsOfLog(JSON.stringify(list));
+
+  it('names the step that ran on one side only: name, type, definition index, log index, key and side', () => {
+    const baseline = log([
+      { name: 'Load Page', type: 'navigation', status: 'passed' },
+      { name: 'Click edit', type: 'click', stepIndex: 0, status: 'passed' },
+      { name: 'Cancel the wizard', type: 'click', stepIndex: 1, status: 'passed' },
+    ]);
+    const candidate = log([
+      { name: 'Load Page', type: 'navigation', status: 'passed' },
+      { name: 'Click edit', type: 'click', stepIndex: 0, status: 'passed' },
+    ]);
+    const [d] = diffOutcome(baseline, candidate);
+    expect(d).toMatchObject({
+      kind: 'outcome',
+      stepId: null,
+      baseline: 'passed',
+      candidate: null,
+      step: { key: '#s1@0', name: 'Cancel the wizard', type: 'click', stepIndex: 1, logIndex: 2, onlyIn: 'baseline' },
+    });
+  });
+
+  it('says nothing about a side for a step on both sides that passed on one and failed on the other', () => {
+    const [d] = diffOutcome(
+      log([{ name: 'Save', type: 'click', stepIndex: 3, status: 'passed' }]),
+      log([{ name: 'Save', type: 'click', stepIndex: 3, status: 'failed' }]),
+    );
+    expect(d.step).toEqual({ key: '#s3@0', name: 'Save', type: 'click', stepIndex: 3, logIndex: 0 });
+  });
+
+  it('lists the steps with no partner on each side, for the log of the comparison', () => {
+    const out = unpairedSteps(
+      log([{ name: 'A', type: 'click', stepIndex: 0, status: 'passed' }, { name: 'B', type: 'wait', stepIndex: 1, status: 'passed' }]),
+      log([{ name: 'A', type: 'click', stepIndex: 0, status: 'passed' }, { name: 'C', type: 'navigation', status: 'passed' }]),
+    );
+    expect(out.baseline.map((s) => s.key)).toEqual(['#s1@0']);
+    expect(out.candidate).toEqual([expect.objectContaining({ name: 'C', onlyIn: 'candidate', stepIndex: null })]);
   });
 });

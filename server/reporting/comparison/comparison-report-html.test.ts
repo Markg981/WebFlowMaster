@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ComparisonPolicySchema, type ComparisonDifference } from '@shared/comparison';
-import { renderComparisonReportHtml, shownPair } from './comparison-report-html';
+import { renderComparisonReportHtml, shownPair, stepWhere } from './comparison-report-html';
 import type { ComparisonReportModel, ComparisonReportResult } from './comparison-report-model';
 
 describe('equivalent results are explained (TD-030)', () => {
@@ -101,5 +101,21 @@ describe('shownPair (TD-011)', () => {
 
   it('handles a missing value', () => {
     expect(shownPair(undefined, 'x')).toEqual(['—', 'x']);
+  });
+});
+
+describe('stepWhere (TD-035)', () => {
+  const d = (step?: ComparisonDifference['step']): ComparisonDifference => ({
+    stepId: null, stepIndex: 9, checkpoint: null, kind: 'outcome', path: 'status',
+    baseline: 'passed', candidate: null, severity: 'blocking', ...(step ? { step } : {}),
+  });
+  it('names the step of an outcome row instead of "whole test"', () => {
+    expect(stepWhere(d({ key: '#s7@0', name: 'Cancel the wizard', type: 'click', stepIndex: 7, logIndex: 9, onlyIn: 'baseline' })))
+      .toBe('step 8 Cancel the wizard (click), only in the baseline log, key #s7@0');
+    expect(stepWhere(d({ key: '#3@0', name: 'Load Page', type: null, stepIndex: null, logIndex: 3, onlyIn: 'candidate' })))
+      .toBe('log entry 4 Load Page, only in the candidate log, key #3@0');
+  });
+  it('keeps nothing to say for a row recorded before the field', () => {
+    expect(stepWhere(d())).toBeNull();
   });
 });

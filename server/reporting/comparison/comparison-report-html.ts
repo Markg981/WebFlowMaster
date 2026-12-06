@@ -119,8 +119,22 @@ function firstDifference(a: string, b: string): number {
   return n;
 }
 
+/**
+ * The step of a difference that has no checkpoint and no step id (TD-035): "step 8 Cancel the
+ * wizard (click), only in the baseline log, key #s7@0". Before, such a row said "whole test" and the
+ * step that ran on one side only could not be found from the report.
+ */
+export function stepWhere(d: ComparisonDifference): string | null {
+  const s = d.step;
+  if (!s) return null;
+  const at = s.stepIndex !== null ? `step ${s.stepIndex + 1}` : `log entry ${s.logIndex + 1}`;
+  const what = `${at} ${s.name}${s.type ? ` (${s.type})` : ''}`;
+  const side = s.onlyIn ? `, only in the ${s.onlyIn} log` : '';
+  return `${what}${side}, key ${s.key}`;
+}
+
 function differenceRow(d: ComparisonDifference): string {
-  const where = [d.checkpoint, d.stepId].filter(Boolean).join(' · ') || 'whole test';
+  const where = [d.checkpoint, d.stepId].filter(Boolean).join(' · ') || stepWhere(d) || 'whole test';
   const [baselineShown, candidateShown] = shownPair(d.baseline, d.candidate);
   return `<tr><td>${escapeHtml(d.kind)}</td><td>${escapeHtml(where)}</td><td class="mono">${escapeHtml(d.path)}</td><td class="mono">${escapeHtml(baselineShown)}</td><td class="mono">${escapeHtml(candidateShown)}</td><td>${escapeHtml(d.severity)}${d.knownDifferenceId ? '<span class="tag">known</span>' : ''}</td></tr>`;
 }

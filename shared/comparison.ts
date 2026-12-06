@@ -191,6 +191,27 @@ export interface ComparisonDifference {
   severity: 'blocking' | 'informative';
   /** Set when a recorded known difference covers this one. */
   knownDifferenceId?: string;
+  /**
+   * The step an `outcome` difference is about, as the two logs were paired (TD-035). Without it a
+   * step that ran on one side only was reported as "whole test", and nobody could tell which step of
+   * the test had no partner without reading both raw logs.
+   */
+  step?: DifferenceStep;
+}
+
+/** Which step of the test a difference is about, and how it was paired. */
+export interface DifferenceStep {
+  /** The pairing key (`/stepId@n`, `#s<definition index>@n` or `#<position>@n`). */
+  key: string;
+  name: string;
+  /** The step's action type (`click`, `navigation`, …), when the log says. */
+  type: string | null;
+  /** Its place in the test's definition (0-based), when the runner recorded it. */
+  stepIndex: number | null;
+  /** Its place in the side's log (0-based). */
+  logIndex: number;
+  /** Set when the step is in one side's log only. */
+  onlyIn?: 'baseline' | 'candidate';
 }
 
 const ReplaceRuleSchema = z.object({

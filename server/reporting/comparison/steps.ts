@@ -21,6 +21,8 @@ export interface ComparedStep {
   inBranch?: boolean;
   /** Where the step sits in the test's definition, when the runner recorded it (TD-028). */
   stepIndex?: number | null;
+  /** The step's action type as the log has it (TD-035: said in an outcome difference). */
+  type?: string | null;
 }
 
 function isCheckpoint(value: unknown): value is CheckpointCapture {
@@ -104,6 +106,7 @@ export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep
           : null,
       inBranch,
       stepIndex,
+      type,
     });
   });
   return steps;
