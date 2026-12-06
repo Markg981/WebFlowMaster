@@ -1475,9 +1475,25 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
                 ? ''
                 : node.querySelector('svg')
                   ? (() => {
-                      const copy = node.cloneNode(true) as Element;
-                      copy.querySelectorAll('svg').forEach((svg) => svg.remove());
-                      return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+                      // Read the rendered text (innerText) with the svgs taken out of the layout,
+                      // not the textContent of a copy: a space the layout makes between two
+                      // blocks is not in the DOM text nodes (TD-034).
+                      const svgs = Array.from(node.querySelectorAll('svg')) as unknown as Array<
+                        HTMLElement | SVGElement
+                      >;
+                      const saved = svgs.map((svg) => svg.style.getPropertyValue('display'));
+                      const priority = svgs.map((svg) => svg.style.getPropertyPriority('display'));
+                      svgs.forEach((svg) => svg.style.setProperty('display', 'none', 'important'));
+                      try {
+                        return ((node as HTMLElement).innerText ?? node.textContent ?? '')
+                          .replace(/\s+/g, ' ')
+                          .trim();
+                      } finally {
+                        svgs.forEach((svg, i) => {
+                          if (saved[i] === '') svg.style.removeProperty('display');
+                          else svg.style.setProperty('display', saved[i], priority[i]);
+                        });
+                      }
                     })()
                   : ((node as HTMLElement).innerText ?? node.textContent ?? ''),
         ),
