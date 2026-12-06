@@ -36,8 +36,10 @@ export function unpairedSteps(
 ): { baseline: DifferenceStep[]; candidate: DifferenceStep[] } {
   const out = { baseline: [] as DifferenceStep[], candidate: [] as DifferenceStep[] };
   for (const pair of pairSteps(baseline, candidate)) {
-    if (pair.baseline && !pair.candidate) out.baseline.push(differenceStep(pair.baseline, 'baseline'));
-    if (pair.candidate && !pair.baseline) out.candidate.push(differenceStep(pair.candidate, 'candidate'));
+    if (pair.baseline && !pair.candidate)
+      out.baseline.push(differenceStep(pair.baseline, 'baseline'));
+    if (pair.candidate && !pair.baseline)
+      out.candidate.push(differenceStep(pair.candidate, 'candidate'));
   }
   return out;
 }
@@ -65,7 +67,10 @@ export function diffOutcome(
       baseline: left,
       candidate: right,
       severity: branchTakenOnOneSide ? 'informative' : 'blocking',
-      step: differenceStep(step, pair.baseline === null ? 'candidate' : pair.candidate === null ? 'baseline' : null),
+      step: differenceStep(
+        step,
+        pair.baseline === null ? 'candidate' : pair.candidate === null ? 'baseline' : null,
+      ),
     });
   }
   return differences;

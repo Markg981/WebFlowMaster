@@ -126,7 +126,14 @@ describe('diffOutcome — which step (TD-035)', () => {
       stepId: null,
       baseline: 'passed',
       candidate: null,
-      step: { key: '#s1@0', name: 'Cancel the wizard', type: 'click', stepIndex: 1, logIndex: 2, onlyIn: 'baseline' },
+      step: {
+        key: '#s1@0',
+        name: 'Cancel the wizard',
+        type: 'click',
+        stepIndex: 1,
+        logIndex: 2,
+        onlyIn: 'baseline',
+      },
     });
   });
 
@@ -135,15 +142,29 @@ describe('diffOutcome — which step (TD-035)', () => {
       log([{ name: 'Save', type: 'click', stepIndex: 3, status: 'passed' }]),
       log([{ name: 'Save', type: 'click', stepIndex: 3, status: 'failed' }]),
     );
-    expect(d.step).toEqual({ key: '#s3@0', name: 'Save', type: 'click', stepIndex: 3, logIndex: 0 });
+    expect(d.step).toEqual({
+      key: '#s3@0',
+      name: 'Save',
+      type: 'click',
+      stepIndex: 3,
+      logIndex: 0,
+    });
   });
 
   it('lists the steps with no partner on each side, for the log of the comparison', () => {
     const out = unpairedSteps(
-      log([{ name: 'A', type: 'click', stepIndex: 0, status: 'passed' }, { name: 'B', type: 'wait', stepIndex: 1, status: 'passed' }]),
-      log([{ name: 'A', type: 'click', stepIndex: 0, status: 'passed' }, { name: 'C', type: 'navigation', status: 'passed' }]),
+      log([
+        { name: 'A', type: 'click', stepIndex: 0, status: 'passed' },
+        { name: 'B', type: 'wait', stepIndex: 1, status: 'passed' },
+      ]),
+      log([
+        { name: 'A', type: 'click', stepIndex: 0, status: 'passed' },
+        { name: 'C', type: 'navigation', status: 'passed' },
+      ]),
     );
     expect(out.baseline.map((s) => s.key)).toEqual(['#s1@0']);
-    expect(out.candidate).toEqual([expect.objectContaining({ name: 'C', onlyIn: 'candidate', stepIndex: null })]);
+    expect(out.candidate).toEqual([
+      expect.objectContaining({ name: 'C', onlyIn: 'candidate', stepIndex: null }),
+    ]);
   });
 });

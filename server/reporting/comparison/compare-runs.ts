@@ -110,8 +110,12 @@ async function differencesOf(
       candidateResultId: candidate.id,
       baselineSteps: left.length,
       candidateSteps: right.length,
-      onlyInBaseline: unpaired.baseline.map((s) => `${s.key} "${s.name}" (${s.type ?? '?'}, log ${s.logIndex})`),
-      onlyInCandidate: unpaired.candidate.map((s) => `${s.key} "${s.name}" (${s.type ?? '?'}, log ${s.logIndex})`),
+      onlyInBaseline: unpaired.baseline.map(
+        (s) => `${s.key} "${s.name}" (${s.type ?? '?'}, log ${s.logIndex})`,
+      ),
+      onlyInCandidate: unpaired.candidate.map(
+        (s) => `${s.key} "${s.name}" (${s.type ?? '?'}, log ${s.logIndex})`,
+      ),
       baselineKeys: left.map((s) => s.key),
       candidateKeys: right.map((s) => s.key),
     });

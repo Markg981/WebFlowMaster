@@ -134,7 +134,8 @@ export function stepWhere(d: ComparisonDifference): string | null {
 }
 
 function differenceRow(d: ComparisonDifference): string {
-  const where = [d.checkpoint, d.stepId].filter(Boolean).join(' · ') || stepWhere(d) || 'whole test';
+  const where =
+    [d.checkpoint, d.stepId].filter(Boolean).join(' · ') || stepWhere(d) || 'whole test';
   const [baselineShown, candidateShown] = shownPair(d.baseline, d.candidate);
   return `<tr><td>${escapeHtml(d.kind)}</td><td>${escapeHtml(where)}</td><td class="mono">${escapeHtml(d.path)}</td><td class="mono">${escapeHtml(baselineShown)}</td><td class="mono">${escapeHtml(candidateShown)}</td><td>${escapeHtml(d.severity)}${d.knownDifferenceId ? '<span class="tag">known</span>' : ''}</td></tr>`;
 }
