@@ -168,3 +168,46 @@ describe('diffOutcome — which step (TD-035)', () => {
     ]);
   });
 });
+
+describe('diffOutcome — data lines on one side (TD-035)', () => {
+  // gstd F-087, 2026-12-06: the baseline run applied a fixture and logged its teardown after the
+  // test; on the candidate the fixture found the data already right, applied nothing, so had no
+  // teardown. Read as "outcome · whole test · passed → null", blocking.
+  const log = (list: Array<Record<string, unknown>>) => stepsOfLog(JSON.stringify(list));
+  const test = [
+    { name: 'Load Page', type: 'navigation', status: 'passed' },
+    { name: 'Cancel', type: 'click', stepIndex: 0, status: 'passed' },
+  ];
+  const teardown = (status: 'passed' | 'failed') => ({
+    name: 'Data fixture teardown: Removes the empty forms',
+    type: 'cleanup',
+    status,
+  });
+
+  it('a teardown that passed on one side only is informative, named in the difference', () => {
+    const [d] = diffOutcome(log([...test, teardown('passed')]), log(test));
+    expect(d).toMatchObject({
+      kind: 'outcome',
+      baseline: 'passed',
+      candidate: null,
+      severity: 'informative',
+      step: { type: 'cleanup', onlyIn: 'baseline' },
+    });
+  });
+
+  it('a teardown that failed on one side only stays blocking', () => {
+    const [d] = diffOutcome(log([...test, teardown('failed')]), log(test));
+    expect(d.severity).toBe('blocking');
+  });
+
+  it('a fixture line before the test on one side does not shift the id-less steps after it', () => {
+    const fixture = { name: 'Data fixture: seed forms', type: 'fixture', status: 'passed' };
+    const differences = diffOutcome(log([fixture, ...test]), log(test));
+    expect(differences).toEqual([
+      expect.objectContaining({
+        severity: 'informative',
+        step: expect.objectContaining({ type: 'fixture' }),
+      }),
+    ]);
+  });
+});

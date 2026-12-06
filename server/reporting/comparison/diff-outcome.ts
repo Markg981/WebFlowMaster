@@ -10,6 +10,10 @@ import { pairSteps, type ComparedStep } from './steps';
  * the condition went the other way there (a "wait while it is still loading" guard on a slower
  * page), which is a difference in timing, not in what the page does. What the branch guards is
  * still compared by the steps after it.
+ *
+ * So is a data line (a fixture applied, its teardown, the cleanup) that passed on one side only:
+ * whether it is there depends on what the run found in the database, not on the page (TD-035).
+ * A failed one stays blocking: data left behind is worth a look.
  */
 /** What an outcome difference says about its step: which one it is and how it was paired (TD-035). */
 export function differenceStep(
@@ -57,7 +61,7 @@ export function diffOutcome(
     const branchTakenOnOneSide =
       (pair.baseline === null || pair.candidate === null) &&
       step.status === 'passed' &&
-      step.inBranch === true;
+      (step.inBranch === true || step.bookkeeping === true);
     differences.push({
       stepId: step.stepId,
       stepIndex: step.index,
