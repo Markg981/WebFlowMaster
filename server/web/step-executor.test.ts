@@ -1176,6 +1176,35 @@ describe('checkpointText on a chart drawn as SVG or as canvas (TD-010)', () => {
   });
 });
 
+describe('checkpointText keeps the spacing the page renders when it holds an svg (TD-034)', () => {
+  it('reads a step number and its label as innerText does, with or without an icon', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(
+        '<ol id="plain" style="display:flex;gap:4px"><li><span>1</span><span style="display:block">Link Existing</span></li></ol>' +
+          '<ol id="icon" style="display:flex;gap:4px"><li><span>1</span><span style="display:block">Link Existing</span><svg width="10" height="10"><text>x</text></svg></li></ol>',
+      );
+      const read = async (selector: string) => {
+        const step = {
+          id: 's1',
+          action: { id: 'checkpointText', name: 'Checkpoint text' },
+          value: 'steps',
+          targetElement: { selector },
+        } as unknown as MappedTestStep;
+        const outcome = await executeStep({ page }, step);
+        return (outcome.checkpoint?.data as { texts: string[] }).texts;
+      };
+      const plain = await read('#plain');
+      const icon = await read('#icon');
+      expect(plain[0].replace(/\s+/g, ' ').trim()).toBe('1 Link Existing');
+      expect(icon[0].replace(/\s+/g, ' ').trim()).toBe('1 Link Existing');
+    } finally {
+      await browser.close().catch(() => {});
+    }
+  });
+});
+
 describe('checkpointTable reads every cell with one text rule (TD-009)', () => {
   it('a cell with an svg and a cell without read the same text', async () => {
     const browser = await chromium.launch();
