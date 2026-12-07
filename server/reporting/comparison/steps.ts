@@ -21,7 +21,19 @@ export interface ComparedStep {
   inBranch?: boolean;
   /** Where the step sits in the test's definition, when the runner recorded it (TD-028). */
   stepIndex?: number | null;
+  /** The step's action type as the log has it (TD-035: said in an outcome difference). */
+  type?: string | null;
+  /**
+   * A line the run adds around the test's own steps for its data: a data fixture applied, a
+   * fixture's teardown, the test's cleanup. Whether it is there depends on what the run found in
+   * the database (a fixture whose check finds the data applies nothing and so has no teardown),
+   * not on what the page does (TD-035).
+   */
+  bookkeeping?: boolean;
 }
+
+/** Log types of the lines a run adds for its data, not for the page (fixture-runner, fixture-teardown, cleanup-runner). */
+const BOOKKEEPING_TYPES = new Set(['fixture', 'cleanup']);
 
 function isCheckpoint(value: unknown): value is CheckpointCapture {
   const c = value as CheckpointCapture | null;
@@ -75,8 +87,12 @@ export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep
     if (type === IF_ACTION) {
       if (branchTaken(step)) openIfs += 1;
     } else if ((type === END_IF_ACTION || type === ELSE_ACTION) && openIfs > 0) openIfs -= 1;
-    const position = inBranch ? `${outside}.${inside++}` : `${outside++}`;
-    if (!inBranch) inside = 0;
+    // A data line is keyed by its own name and does not count as a position: one more or one less of
+    // them on a side must not shift the id-less steps after it (TD-035, gstd F-087: a fixture
+    // teardown logged on the baseline only read "passed vs null").
+    const bookkeeping = type !== null && BOOKKEEPING_TYPES.has(type);
+    const position = bookkeeping ? null : inBranch ? `${outside}.${inside++}` : `${outside++}`;
+    if (!inBranch && !bookkeeping) inside = 0;
     const stepId = typeof step.stepId === 'string' && step.stepId ? step.stepId : null;
     const stepIndex =
       typeof step.stepIndex === 'number' && Number.isInteger(step.stepIndex)
@@ -87,7 +103,9 @@ export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep
       ? `${calledFrom}/${stepId}`
       : stepIndex !== null
         ? `${calledFrom}#s${stepIndex}`
-        : `#${position}`;
+        : bookkeeping
+          ? `~${type}:${String(step.name ?? '')}`
+          : `#${position}`;
     const occurrence = seen.get(base) ?? 0;
     seen.set(base, occurrence + 1);
     steps.push({
@@ -104,6 +122,8 @@ export function stepsOfLog(detailedLog: string | null | undefined): ComparedStep
           : null,
       inBranch,
       stepIndex,
+      type,
+      ...(bookkeeping ? { bookkeeping: true } : {}),
     });
   });
   return steps;

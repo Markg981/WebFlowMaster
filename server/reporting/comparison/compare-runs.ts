@@ -25,7 +25,8 @@ import { artifactStore, assertSafeKey, RESULTS_PREFIX } from '../../tenancy/arti
 import { relativeArtifactPath } from '../../tenancy/artifact-access';
 import { pairResults } from './pairing';
 import { stepsOfLog } from './steps';
-import { diffOutcome } from './diff-outcome';
+import { diffOutcome, unpairedSteps } from './diff-outcome';
+import logger from '../../platform/logger';
 import { diffText } from './diff-text';
 import { diffTable } from './diff-table';
 import { diffChart } from './diff-chart';
@@ -97,6 +98,28 @@ async function differencesOf(
 ): Promise<ComparisonDifference[]> {
   const left = stepsOfLog(baseline.detailedLog);
   const right = stepsOfLog(candidate.detailedLog);
+  // A step on one side only is the usual cause of an outcome difference ("passed vs null"): the log
+  // says which steps, with their keys and both sides' step counts, so it can be traced without the
+  // raw logs (TD-035).
+  const unpaired = unpairedSteps(left, right);
+  if (unpaired.baseline.length || unpaired.candidate.length) {
+    logger.warn({
+      message: 'Comparison: steps with no partner on the other side',
+      test: baseline.testName,
+      baselineResultId: baseline.id,
+      candidateResultId: candidate.id,
+      baselineSteps: left.length,
+      candidateSteps: right.length,
+      onlyInBaseline: unpaired.baseline.map(
+        (s) => `${s.key} "${s.name}" (${s.type ?? '?'}, log ${s.logIndex})`,
+      ),
+      onlyInCandidate: unpaired.candidate.map(
+        (s) => `${s.key} "${s.name}" (${s.type ?? '?'}, log ${s.logIndex})`,
+      ),
+      baselineKeys: left.map((s) => s.key),
+      candidateKeys: right.map((s) => s.key),
+    });
+  }
   return [
     ...diffOutcome(left, right),
     ...diffText(left, right, policy),
