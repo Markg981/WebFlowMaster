@@ -123,7 +123,7 @@
     "@xmldom/xmldom": "^0.8.15",
     "axe-core": "^4.14.1",
     "bullmq": "^6.7.12",
-    "connect-redis": "^10.0.0",
+    "connect-redis": "^11.0.0",
     "cron-parser": "^5.10.7",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
