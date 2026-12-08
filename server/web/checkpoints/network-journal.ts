@@ -64,11 +64,21 @@ async function describeRequest(request: Request, failed: boolean): Promise<Recor
   return { url: request.url(), resourceType: type, entry, body: kept };
 }
 
-/** The entry with its request body hashed after the mask: a body too large to keep is not. */
+/**
+ * The entry with the checkpoint's mask applied to what identifies the call: each `key=value` of
+ * the query (so a value the application makes up per run, such as the id of a record created for
+ * the run, gives the same request key on both sides) and the request body before its hash (a body
+ * too large to keep is not hashed).
+ */
 function maskedEntry(recorded: Recorded, mask: RegExp | undefined): NetworkCheckpointEntry {
-  if (!mask || !recorded.body) return recorded.entry;
-  const masked = recorded.body.toString('utf8').replace(mask, MASKED);
-  return { ...recorded.entry, requestBodyHash: sha256(masked) };
+  if (!mask) return recorded.entry;
+  const query = recorded.entry.query.map((pair) => pair.replace(mask, MASKED)).sort();
+  const entry = { ...recorded.entry, query };
+  if (!recorded.body) return entry;
+  return {
+    ...entry,
+    requestBodyHash: sha256(recorded.body.toString('utf8').replace(mask, MASKED)),
+  };
 }
 
 const entryKey = (e: NetworkCheckpointEntry) =>
@@ -134,8 +144,9 @@ export class NetworkJournal {
    * The requests finished since the previous checkpoint that match one of the patterns, sorted;
    * with no pattern, the page's fetch and XHR calls. A request still open waits up to SETTLE_MS
    * (a long poll never ends); one still open then goes to the next checkpoint. The journal starts
-   * over after each take. A mask replaces what it matches in each request body before the hash,
-   * so a value the application makes up on the spot (a time in a file name) compares equal.
+   * over after each take. A mask replaces what it matches in each query pair and in each request
+   * body before the hash, so a value the application makes up on the spot (a time in a file name,
+   * the id of a record created for the run) compares equal.
    */
   async take(
     patterns: readonly string[],

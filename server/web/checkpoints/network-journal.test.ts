@@ -165,6 +165,26 @@ describe('the journal on a browser context', () => {
     }
   }, 60_000);
 
+  it('applies the mask to the query too, so a per-run id gives the same request key', async () => {
+    const context = await browser.newContext();
+    try {
+      const journal = attachNetworkJournal(context);
+      const page = await context.newPage();
+      await page.goto(base);
+      await page.evaluate(() =>
+        fetch('/api/orders?rowId=627&z=2', { method: 'DELETE' }).then((r) => r.text()),
+      );
+      const { entries } = await journal.take(['/api/orders'], /rowId=\d+/g);
+      expect(entries.map((e) => e.query)).toEqual([[MASKED, 'z=2'].sort()]);
+
+      await page.evaluate(() => fetch('/api/orders?rowId=633&z=2').then((r) => r.text()));
+      const { entries: unmasked } = await journal.take(['/api/orders']);
+      expect(unmasked[0].query).toEqual(['rowId=633', 'z=2']);
+    } finally {
+      await context.close();
+    }
+  }, 60_000);
+
   it('runs as a step: the first one starts the journal, the next one reports', async () => {
     const context = await browser.newContext();
     try {
