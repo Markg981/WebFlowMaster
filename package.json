@@ -228,7 +228,8 @@
     "express": {
       "body-parser": "1.20.9"
     },
-    "cross-spawn": "7.1.2"
+    "cross-spawn": "7.1.2",
+    "unzipper": "0.12.5"
   },
   "workspaces": [
     "client"
