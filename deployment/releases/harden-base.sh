@@ -6,6 +6,8 @@ openssl_version=3.5.5-1ubuntu3.8
 curl_version=8.18.0-1ubuntu2.8
 brotli_version=1.2.0-3ubuntu0.1
 apt_version=3.2.1ubuntu0.1
+glibc_version=2.43-2ubuntu2.8
+dbus_version=1.16.2-2ubuntu4.1
 # Ubuntu mirrors can drop connections during parallel CI image builds.
 # Retry downloads, bound each connection attempt, and reject incomplete indexes.
 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
@@ -17,7 +19,13 @@ apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
   "curl=$curl_version" "libcurl4t64=$curl_version" \
   "libcurl3t64-gnutls=$curl_version" \
   "libbrotli1=$brotli_version" \
-  "apt=$apt_version" "libapt-pkg7.0=$apt_version"
+  "apt=$apt_version" "libapt-pkg7.0=$apt_version" \
+  "libc6=$glibc_version" "libc-bin=$glibc_version" \
+  "libc-gconv-modules-extra=$glibc_version" \
+  "dbus=$dbus_version" "dbus-bin=$dbus_version" \
+  "dbus-daemon=$dbus_version" "dbus-user-session=$dbus_version" \
+  "dbus-session-bus-common=$dbus_version" \
+  "dbus-system-bus-common=$dbus_version" "libdbus-1-3=$dbus_version"
 # WFM images start Node directly; Pebble is not an entrypoint or runtime service.
 rm -f /usr/bin/pebble
 rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
