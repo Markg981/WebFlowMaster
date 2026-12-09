@@ -1235,6 +1235,33 @@ describe('checkpointTable reads every cell with one text rule (TD-009)', () => {
   });
 });
 
+describe('checkpointTable counts only displayed rows (TD-037)', () => {
+  it('leaves out rows that are display:none, visibility:hidden or inside a hidden parent', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(
+        '<table id="t"><tbody>' +
+          '<tr><td>shown</td></tr>' +
+          '<tr style="display:none"><td>gone</td></tr>' +
+          '<tr style="visibility:hidden"><td>ghost</td></tr>' +
+          '</tbody><tbody style="display:none"><tr><td>nested</td></tr></tbody></table>',
+      );
+      const step = {
+        id: 's1',
+        action: { id: 'checkpointTable', name: 'Checkpoint table' },
+        value: 'tbl',
+        targetElement: { selector: '#t' },
+      } as unknown as MappedTestStep;
+      const outcome = await executeStep({ page }, step);
+      const rows = (outcome.checkpoint?.data as { rows: string[][] }).rows;
+      expect(rows).toEqual([['shown']]);
+    } finally {
+      await browser.close().catch(() => {});
+    }
+  });
+});
+
 describe('checkpointText on a selector that also matches hidden nodes (TD-008)', () => {
   it('records only what a person can see', async () => {
     const browser = await chromium.launch();
