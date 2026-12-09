@@ -127,6 +127,15 @@ export class NetworkJournal {
 
   private record(request: Request, failed: boolean): void {
     if (!/^https?:/i.test(request.url())) return;
+    // TD-029: a request the page itself cancelled (AbortController, a superseded call) is not a
+    // call the application made to its end; whether Chromium reports it depends on timing, so
+    // counting it gave a different number on two identical runs. The call sent again is counted.
+    if (failed && /ERR_ABORTED/i.test(request.failure()?.errorText ?? '')) {
+      this.settled.get(request)?.();
+      this.settled.delete(request);
+      this.inFlight.delete(request);
+      return;
+    }
     const pending = describeRequest(request, failed).catch(() => null);
     this.pending.push(pending);
     if (this.pending.length > MAX_JOURNAL_PENDING) {
