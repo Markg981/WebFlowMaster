@@ -1287,6 +1287,45 @@ describe('checkpointTable waits for the rows to settle (TD-039)', () => {
       await browser.close().catch(() => {});
     }
   });
+
+  it('waits for the reload request when the old rows stay unchanged while it is in flight', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      // The listing reload answers after 1.5 s: until then the old rows sit still, longer than
+      // the 500 ms the rows alone must be unchanged.
+      await page.route('**/listing', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.fulfill({ status: 200, contentType: 'text/plain', body: 'new' });
+      });
+      await page.goto('about:blank');
+      await page.setContent(
+        '<table id="t"><tbody id="b">' +
+          Array.from({ length: 8 }, (_, i) => `<tr><td>old${i}</td></tr>`).join('') +
+          '</tbody></table>',
+      );
+      const step = {
+        id: 's1',
+        action: { id: 'checkpointTable', name: 'Checkpoint table' },
+        value: 'tbl',
+        targetElement: { selector: '#t' },
+      } as unknown as MappedTestStep;
+      // The tracker starts with the first step of a test, before the edit fires the reload.
+      const run = executeStep({ page }, step);
+      await page.evaluate(() => {
+        void fetch('http://wfm.test/listing')
+          .then((r) => r.text())
+          .then((text) => {
+            document.getElementById('b')!.innerHTML = `<tr><td>${text}</td></tr>`;
+          });
+      });
+      const outcome = await run;
+      const rows = (outcome.checkpoint?.data as { rows: string[][] }).rows;
+      expect(rows).toEqual([['new']]);
+    } finally {
+      await browser.close().catch(() => {});
+    }
+  });
 });
 
 describe('checkpointText on a selector that also matches hidden nodes (TD-008)', () => {

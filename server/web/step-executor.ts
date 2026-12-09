@@ -75,6 +75,7 @@ import {
 import { scanAccessibility } from './accessibility';
 import {
   NETWORK_IDLE_TIMEOUT_MS,
+  NETWORK_QUIET_MS,
   networkActivityOf,
   waitForQuietNetwork,
 } from './network-activity';
@@ -1557,13 +1558,21 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
             ),
         { rowSelector: value.rows, cellSelector: value.cells, maxRows: MAX_TABLE_ROWS },
       );
-    // A listing is redrawn after an edit: read it until it has not changed for 500 ms, so the
-    // checkpoint holds the rows the person sees once it has settled, not the ones being replaced
-    // (TD-039). A table that keeps changing is read as it is when the wait (3 s at most) ends.
-    const settleBy = Date.now() + Math.min(rt.timeoutMs, 3000);
+    // A listing is redrawn after an edit: read it until it has not changed for 500 ms and no
+    // request is in flight (none for NETWORK_QUIET_MS), so the checkpoint holds the rows the
+    // person sees once it has settled, not the ones being replaced (TD-039). The old rows sit
+    // still while the reload is in flight, so unchanged rows alone are not settled. A table that
+    // keeps changing, or a page that never goes quiet, is read as it is when the wait (10 s at
+    // most) ends.
+    const activity =
+      typeof rt.page.context === 'function' ? networkActivityOf(rt.page.context()) : undefined;
+    const quiet = () =>
+      !activity ||
+      (activity.pending() === 0 && Date.now() - activity.lastActivityAt() >= NETWORK_QUIET_MS);
+    const settleBy = Date.now() + Math.min(rt.timeoutMs, 10_000);
     let rows = await readRows();
     let sameSince = Date.now();
-    while (Date.now() - sameSince < 500 && Date.now() < settleBy) {
+    while ((Date.now() - sameSince < 500 || !quiet()) && Date.now() < settleBy) {
       await rt.page.waitForTimeout(100);
       const again = await readRows();
       if (JSON.stringify(again) !== JSON.stringify(rows)) sameSince = Date.now();
