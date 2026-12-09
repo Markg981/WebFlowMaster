@@ -75,6 +75,7 @@ import {
 import { scanAccessibility } from './accessibility';
 import {
   NETWORK_IDLE_TIMEOUT_MS,
+  NETWORK_QUIET_MS,
   networkActivityOf,
   waitForQuietNetwork,
 } from './network-activity';
@@ -1522,40 +1523,61 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
 
     const table = rt.locator(target.selector).first();
     await table.waitFor({ state: 'attached', timeout: rt.timeoutMs });
-    const rows = await table.evaluate(
-      (root, { rowSelector, cellSelector, maxRows }) =>
-        Array.from(root.querySelectorAll(rowSelector))
-          // Only rows a person can see (TD-037): a row that is display:none, visibility:hidden or
-          // inside a hidden parent is in the DOM but not on the page, and reading it made the
-          // same screen count 3 rows in one technology and 9 in the other.
-          .filter((row) => (row as HTMLElement).checkVisibility({ visibilityProperty: true }))
-          .slice(0, maxRows + 1)
-          .map((row) =>
-            Array.from(row.querySelectorAll(cellSelector)).map((cell) => {
-              // No named function in here: tsx (esbuild keepNames) wraps it in `__name(…)`, a helper
-              // that exists only in Node, and the page throws "__name is not defined" (TD-012).
-              const svgs = Array.from(cell.querySelectorAll('svg'));
-              if (svgs.length === 0)
-                return (cell as HTMLElement).innerText ?? cell.textContent ?? '';
-              // One rule for every cell (TD-009): innerText, which leaves out hidden text. The
-              // svgs are hidden while it is read, then put back, so a chart label is not text and
-              // a cell with a chart reads like the same cell without one.
-              const saved = svgs.map((svg) => svg.style.getPropertyValue('display'));
-              const priorities = svgs.map((svg) => svg.style.getPropertyPriority('display'));
-              svgs.forEach((svg) => svg.style.setProperty('display', 'none', 'important'));
-              try {
-                return (cell as HTMLElement).innerText ?? cell.textContent ?? '';
-              } finally {
-                svgs.forEach((svg, i) =>
-                  saved[i] === ''
-                    ? svg.style.removeProperty('display')
-                    : svg.style.setProperty('display', saved[i], priorities[i]),
-                );
-              }
-            }),
-          ),
-      { rowSelector: value.rows, cellSelector: value.cells, maxRows: MAX_TABLE_ROWS },
-    );
+    const readRows = () =>
+      table.evaluate(
+        (root, { rowSelector, cellSelector, maxRows }) =>
+          Array.from(root.querySelectorAll(rowSelector))
+            // Only rows a person can see (TD-037): a row that is display:none, visibility:hidden or
+            // inside a hidden parent is in the DOM but not on the page, and reading it made the
+            // same screen count 3 rows in one technology and 9 in the other.
+            .filter((row) => (row as HTMLElement).checkVisibility({ visibilityProperty: true }))
+            .slice(0, maxRows + 1)
+            .map((row) =>
+              Array.from(row.querySelectorAll(cellSelector)).map((cell) => {
+                // No named function in here: tsx (esbuild keepNames) wraps it in `__name(…)`, a helper
+                // that exists only in Node, and the page throws "__name is not defined" (TD-012).
+                const svgs = Array.from(cell.querySelectorAll('svg'));
+                if (svgs.length === 0)
+                  return (cell as HTMLElement).innerText ?? cell.textContent ?? '';
+                // One rule for every cell (TD-009): innerText, which leaves out hidden text. The
+                // svgs are hidden while it is read, then put back, so a chart label is not text and
+                // a cell with a chart reads like the same cell without one.
+                const saved = svgs.map((svg) => svg.style.getPropertyValue('display'));
+                const priorities = svgs.map((svg) => svg.style.getPropertyPriority('display'));
+                svgs.forEach((svg) => svg.style.setProperty('display', 'none', 'important'));
+                try {
+                  return (cell as HTMLElement).innerText ?? cell.textContent ?? '';
+                } finally {
+                  svgs.forEach((svg, i) =>
+                    saved[i] === ''
+                      ? svg.style.removeProperty('display')
+                      : svg.style.setProperty('display', saved[i], priorities[i]),
+                  );
+                }
+              }),
+            ),
+        { rowSelector: value.rows, cellSelector: value.cells, maxRows: MAX_TABLE_ROWS },
+      );
+    // A listing is redrawn after an edit: read it until it has not changed for 500 ms and no
+    // request is in flight (none for NETWORK_QUIET_MS), so the checkpoint holds the rows the
+    // person sees once it has settled, not the ones being replaced (TD-039). The old rows sit
+    // still while the reload is in flight, so unchanged rows alone are not settled. A table that
+    // keeps changing, or a page that never goes quiet, is read as it is when the wait (10 s at
+    // most) ends.
+    const activity =
+      typeof rt.page.context === 'function' ? networkActivityOf(rt.page.context()) : undefined;
+    const quiet = () =>
+      !activity ||
+      (activity.pending() === 0 && Date.now() - activity.lastActivityAt() >= NETWORK_QUIET_MS);
+    const settleBy = Date.now() + Math.min(rt.timeoutMs, 10_000);
+    let rows = await readRows();
+    let sameSince = Date.now();
+    while ((Date.now() - sameSince < 500 || !quiet()) && Date.now() < settleBy) {
+      await rt.page.waitForTimeout(100);
+      const again = await readRows();
+      if (JSON.stringify(again) !== JSON.stringify(rows)) sameSince = Date.now();
+      rows = again;
+    }
     const checkpoint = tableCheckpoint(value.name, rows);
     const kept = (checkpoint.data as TableCheckpointData).rows.length;
     return {

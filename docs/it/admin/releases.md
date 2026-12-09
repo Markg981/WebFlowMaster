@@ -323,7 +323,10 @@ le versioni Ubuntu esatte `3.5.5-1ubuntu3.8` di libssl3t64, openssl e
 openssl-provider-legacy, e `8.18.0-1ubuntu2.8` di curl, libcurl4t64 e
 libcurl3t64-gnutls (CVE-2026-92392), e `1.2.0-3ubuntu0.1` di libbrotli1
 (CVE-2026-111497), e `3.2.1ubuntu0.1` di apt e libapt-pkg7.0
-(CVE-2026-109518), elimina `/usr/bin/pebble`, gestore di servizi inutilizzato,
+(CVE-2026-109518), e `2.43-2ubuntu2.8` di libc6, libc-bin e
+libc-gconv-modules-extra (CVE-2026-136270), e `1.16.2-2ubuntu4.1` di dbus,
+dbus-bin, dbus-daemon, dbus-user-session, dbus-session-bus-common,
+dbus-system-bus-common e libdbus-1-3 (CVE-2026-143951), elimina `/usr/bin/pebble`, gestore di servizi inutilizzato,
 e mantiene UID/GID 1000 di `pwuser` per i volumi esistenti. npm globale è eliminato
 soltanto dagli stage finali. Indici, cache e log variabili APT sono rimossi prima
 dell'esportazione dei layer. Se una versione fissata scompare dai repository
