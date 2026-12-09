@@ -1262,6 +1262,33 @@ describe('checkpointTable counts only displayed rows (TD-037)', () => {
   });
 });
 
+describe('checkpointTable waits for the rows to settle (TD-039)', () => {
+  it('reads the rows left after a refresh that replaces them, not the ones being replaced', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(
+        '<table id="t"><tbody id="b">' +
+          Array.from({ length: 8 }, (_, i) => `<tr><td>old${i}</td></tr>`).join('') +
+          '</tbody></table>' +
+          // The refresh after an edit: the rows are replaced a moment after the step starts.
+          '<script>setTimeout(function(){document.getElementById("b").innerHTML="<tr><td>new</td></tr>";},300);</script>',
+      );
+      const step = {
+        id: 's1',
+        action: { id: 'checkpointTable', name: 'Checkpoint table' },
+        value: 'tbl',
+        targetElement: { selector: '#t' },
+      } as unknown as MappedTestStep;
+      const outcome = await executeStep({ page }, step);
+      const rows = (outcome.checkpoint?.data as { rows: string[][] }).rows;
+      expect(rows).toEqual([['new']]);
+    } finally {
+      await browser.close().catch(() => {});
+    }
+  });
+});
+
 describe('checkpointText on a selector that also matches hidden nodes (TD-008)', () => {
   it('records only what a person can see', async () => {
     const browser = await chromium.launch();
