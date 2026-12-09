@@ -1525,6 +1525,10 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
     const rows = await table.evaluate(
       (root, { rowSelector, cellSelector, maxRows }) =>
         Array.from(root.querySelectorAll(rowSelector))
+          // Only rows a person can see (TD-037): a row that is display:none, visibility:hidden or
+          // inside a hidden parent is in the DOM but not on the page, and reading it made the
+          // same screen count 3 rows in one technology and 9 in the other.
+          .filter((row) => (row as HTMLElement).checkVisibility({ visibilityProperty: true }))
           .slice(0, maxRows + 1)
           .map((row) =>
             Array.from(row.querySelectorAll(cellSelector)).map((cell) => {
