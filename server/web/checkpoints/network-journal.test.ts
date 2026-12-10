@@ -77,6 +77,12 @@ describe('the journal on a browser context', () => {
         }, 300);
         return;
       }
+      if (req.url?.startsWith('/api/stream')) {
+        // The headers and the first bytes arrive at once; the rest of the body never does.
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.write('{"first":');
+        return;
+      }
       if (req.url?.startsWith('/missing')) {
         res.writeHead(404);
         res.end();
@@ -146,6 +152,57 @@ describe('the journal on a browser context', () => {
       const { entries } = await journal.take(['/api/slow']);
       expect(entries.map((e) => `${e.method} ${e.path} ${e.status}`)).toEqual([
         'GET /api/slow 200',
+      ]);
+    } finally {
+      await context.close();
+    }
+  }, 60_000);
+
+  it('still counts a write the page aborted: the server may have received it (TD-029)', async () => {
+    const context = await browser.newContext();
+    try {
+      const journal = attachNetworkJournal(context);
+      const page = await context.newPage();
+      await page.goto(base);
+      await page.evaluate(async () => {
+        const first = new AbortController();
+        const aborted = fetch('/api/slow?save=1', {
+          method: 'POST',
+          body: '{"n":1}',
+          signal: first.signal,
+        }).catch(() => null);
+        await new Promise((r) => setTimeout(r, 50));
+        first.abort();
+        await aborted;
+        await (await fetch('/api/slow?save=1', { method: 'POST', body: '{"n":1}' })).text();
+      });
+      const { entries } = await journal.take(['/api/slow']);
+      // Two POSTs left the page: a port that sends a save twice must not compare equal to one that sends it once.
+      expect(entries.map((e) => `${e.method} ${e.path} ${e.status}`)).toEqual([
+        'POST /api/slow 0',
+        'POST /api/slow 200',
+      ]);
+    } finally {
+      await context.close();
+    }
+  }, 60_000);
+
+  it('still counts a read the server answered, when the page drops its body (TD-029)', async () => {
+    const context = await browser.newContext();
+    try {
+      const journal = attachNetworkJournal(context);
+      const page = await context.newPage();
+      await page.goto(base);
+      await page.evaluate(async () => {
+        const ctl = new AbortController();
+        const res = await fetch('/api/stream?x=1', { signal: ctl.signal });
+        // The status is known, the body is still coming: the page gives it up.
+        ctl.abort();
+        await res.text().catch(() => null);
+      });
+      const { entries } = await journal.take(['/api/stream']);
+      expect(entries.map((e) => `${e.method} ${e.path} ${e.status}`)).toEqual([
+        'GET /api/stream 200',
       ]);
     } finally {
       await context.close();
