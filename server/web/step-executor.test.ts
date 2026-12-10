@@ -357,6 +357,21 @@ describe('waiting for something to happen instead of for a duration', () => {
     expect(waitStep?.status).toBe('passed');
   }, 60_000);
 
+  it('TD-041: a timed-out visible wait reports how many matches the list had and how many were visible', async () => {
+    const { playwrightService } = await import('./playwright-service');
+    const result = await playwrightService.executeTestSequence(
+      savedTest(
+        [step('waitForElement', { selector: '.dlg input[type="hidden"]', value: 'visible' })],
+        '/hidden-first',
+      ),
+      1,
+    );
+    const waitStep = (result.steps ?? []).find((s) => s.type === 'waitForElement');
+    expect(waitStep?.status).toBe('failed');
+    expect(waitStep?.error).toContain('1 match');
+    expect(waitStep?.error).toContain('0 visible');
+  }, 60_000);
+
   it('waits for an element to contain text', async () => {
     const result = await runOnLatePage([
       step('waitForText', { selector: '#title', value: 'Order 4711 confirmed' }),
