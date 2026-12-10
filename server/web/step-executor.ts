@@ -1015,6 +1015,12 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
         const total = await matches.count();
         const visible = await matches.filter({ visible: true }).count();
         seen = ` Page had ${total} match${total === 1 ? '' : 'es'}, ${visible} visible, at ${rt.page.url()}.`;
+        // 0 matches on a wait that follows a click: was a dialog opened at all (and is it
+        // some other one), or did the click open nothing?
+        const dialogs = await rt.page
+          .locator('mat-dialog-container, [role="dialog"], .modal, .cdk-overlay-pane')
+          .count();
+        seen += ` Dialog-like elements on the page: ${dialogs}.`;
       } catch {
         // The page may be gone or closed: the timeout message alone then stands.
       }

@@ -370,6 +370,7 @@ describe('waiting for something to happen instead of for a duration', () => {
     expect(waitStep?.status).toBe('failed');
     expect(waitStep?.error).toContain('1 match');
     expect(waitStep?.error).toContain('0 visible');
+    expect(waitStep?.error).toContain('Dialog-like elements on the page: 0.');
   }, 60_000);
 
   it('waits for an element to contain text', async () => {
