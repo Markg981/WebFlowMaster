@@ -40,6 +40,10 @@ const PAGES: Record<string, string> = {
 
   // Everything here appears *after* a delay, which is the shape of a DMO page: the shell
   // renders, then SignalR pushes the content. A fixed `wait` can only guess how long.
+  // TD-040: a hidden input comes BEFORE the visible one in DOM order, both match the list.
+  '/hidden-first': `<!doctype html><title>Hidden first</title>
+    <div class="dlg"><input type="hidden" name="h"><input id="shown" type="text"></div>`,
+
   '/late': `<!doctype html><title>Late</title>
     <h1 id="title">Loading…</h1>
     <div id="panel" style="display:none">ready</div>
@@ -337,6 +341,20 @@ describe('waiting for something to happen instead of for a duration', () => {
     // so on a machine with no browser installed this test passed in 18ms while proving
     // nothing — which is how it stayed green in CI for as long as CI had no browsers.
     expect(result.success).toBe(true);
+  }, 60_000);
+
+  it('TD-040: a visible wait passes when a later match of the selector list is visible', async () => {
+    const { playwrightService } = await import('./playwright-service');
+    const result = await playwrightService.executeTestSequence(
+      savedTest(
+        [step('waitForElement', { selector: 'input[name="none"], .dlg input', value: 'visible' })],
+        '/hidden-first',
+      ),
+      1,
+    );
+    const waitStep = (result.steps ?? []).find((s) => s.type === 'waitForElement');
+    expect(waitStep?.error ?? '').toBe('');
+    expect(waitStep?.status).toBe('passed');
   }, 60_000);
 
   it('waits for an element to contain text', async () => {

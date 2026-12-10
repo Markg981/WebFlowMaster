@@ -997,7 +997,12 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
     const state = (wanted || 'visible') as (typeof WAITABLE_STATES)[number];
 
     try {
-      await rt.locator(target.selector).first().waitFor({ state, timeout: rt.timeoutMs });
+      // TD-040: for "visible" any match of a selector list counts. `.first()` alone binds
+      // to the first match in DOM order, so a hidden element ahead of the visible dialog
+      // input timed the wait out. The other states keep the first match.
+      const matches = rt.locator(target.selector);
+      const subject = state === 'visible' ? matches.filter({ visible: true }) : matches;
+      await subject.first().waitFor({ state, timeout: rt.timeoutMs });
       return passed;
     } catch {
       // Playwright's own timeout message describes the locator machinery, not the intent.
