@@ -25,7 +25,7 @@ jobs:
   # Secrets committed by mistake. The gitleaks binary is downloaded at a pinned version and
   # checked against its published SHA-256; .gitleaks.toml allows the public test fixtures.
   secret-scan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -44,7 +44,7 @@ jobs:
   # on real Postgres, the resilience tool), and each of them costs minutes of setup. They run
   # when anything else changed, always on main, and on the nightly schedule.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
@@ -65,7 +65,7 @@ jobs:
   # A file over 5 MB stays in every clone once committed, even if a later commit deletes it:
   # check every blob the new commits introduce, not only the final tree (scripts/check-large-files.mjs).
   large-files:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -83,7 +83,7 @@ jobs:
   resilience-tool:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -105,7 +105,7 @@ jobs:
   helm-prometheus:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -133,7 +133,7 @@ jobs:
   application-restore-drill:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -163,7 +163,7 @@ jobs:
   # other in a single job, so a PR waited for all of them in sequence. They share nothing but
   # `npm ci`, so each now runs in its own job and the slowest one sets the feedback time.
   static-checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -198,7 +198,7 @@ jobs:
         run: npm run format:check
 
   server-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     services:
@@ -293,7 +293,7 @@ jobs:
 
   # Was missing: the client suite existed and CI never ran it.
   client-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -322,7 +322,7 @@ jobs:
           if-no-files-found: ignore
 
   collaudo:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -359,7 +359,7 @@ jobs:
   # Production dependencies: no high or critical finding unless docs/SECURITY-AUDIT.md lists it
   # with an unexpired date (audit A-02). Root and the client workspace are checked separately.
   dependency-audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -374,7 +374,7 @@ jobs:
         run: node scripts/security/audit-gate.mjs --client
 
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -408,7 +408,7 @@ jobs:
   network-on-guarded-installation:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -432,7 +432,7 @@ jobs:
   ui-on-real-installation:
     needs: [changes, build]
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Installing all three engines took 14 minutes in run 37676375604;
     # reserve enough time for the complete UI matrix and evidence upload.
     timeout-minutes: 45
@@ -508,7 +508,7 @@ jobs:
   rls-on-real-postgres:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     services:
       postgres:
@@ -616,7 +616,7 @@ jobs:
       - network-on-guarded-installation
       - ui-on-real-installation
       - rls-on-real-postgres
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every job passed, or was skipped only because the change is docs-only

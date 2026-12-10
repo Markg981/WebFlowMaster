@@ -1005,9 +1005,28 @@ const HANDLERS: Record<AdhocActionId, StepHandler> = {
       await subject.first().waitFor({ state, timeout: rt.timeoutMs });
       return passed;
     } catch {
+      // TD-041: say what the page had at the moment of the timeout (how many elements the
+      // list matched, how many were visible, where the page was), so a wait that fails in
+      // WFM but passes outside it can be told apart: nothing attached yet, attached but
+      // hidden, or the wrong page.
+      let seen = '';
+      try {
+        const matches = rt.locator(target.selector);
+        const total = await matches.count();
+        const visible = await matches.filter({ visible: true }).count();
+        seen = ` Page had ${total} match${total === 1 ? '' : 'es'}, ${visible} visible, at ${rt.page.url()}.`;
+        // 0 matches on a wait that follows a click: was a dialog opened at all (and is it
+        // some other one), or did the click open nothing?
+        const dialogs = await rt.page
+          .locator('mat-dialog-container, [role="dialog"], .modal, .cdk-overlay-pane')
+          .count();
+        seen += ` Dialog-like elements on the page: ${dialogs}.`;
+      } catch {
+        // The page may be gone or closed: the timeout message alone then stands.
+      }
       // Playwright's own timeout message describes the locator machinery, not the intent.
       return failed(
-        `Timed out after ${rt.timeoutMs}ms waiting for "${target.selector}" to be ${state}.`,
+        `Timed out after ${rt.timeoutMs}ms waiting for "${target.selector}" to be ${state}.${seen}`,
       );
     }
   },
