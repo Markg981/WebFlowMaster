@@ -4,7 +4,7 @@ import type {
   ComparisonPolicy,
   NetworkCheckpointEntry,
 } from '@shared/comparison';
-import { urlPatternMatcher } from '@shared/patterns';
+import { pathPatternMatcher, urlPatternMatcher } from '@shared/patterns';
 import { diffCheckpoints, unionKeys, type DifferenceAt } from './checkpoints';
 import type { ComparedStep } from './steps';
 
@@ -61,6 +61,7 @@ export function diffNetwork(
   policy: ComparisonPolicy,
 ): ComparisonDifference[] {
   const countsInformative = policy.network.counts === 'informative';
+  const unstableCall = policy.network.unstableCounts.map(pathPatternMatcher);
   return diffCheckpoints(baseline, candidate, 'network', (a, b) => {
     const left = callsOf(entriesOf(a), policy.network);
     const right = callsOf(entriesOf(b), policy.network);
@@ -69,8 +70,15 @@ export function diffNetwork(
       const x = left.get(call) ?? [];
       const y = right.get(call) ?? [];
       const at = `requests[${call}]`;
-      if (x.length !== y.length)
-        out.push({ path: `${at}.count`, baseline: x.length, candidate: y.length });
+      if (x.length !== y.length) {
+        const unstable = x.length > 0 && y.length > 0 && unstableCall.some((m) => m(call));
+        out.push({
+          path: `${at}.count`,
+          baseline: x.length,
+          candidate: y.length,
+          ...(unstable ? { severity: 'informative' as const } : {}),
+        });
+      }
       for (let i = 0; i < Math.min(x.length, y.length); i += 1) {
         const n = x.length > 1 ? `#${i + 1}` : '';
         if (x[i].status !== y[i].status)

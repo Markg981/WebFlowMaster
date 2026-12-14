@@ -17,6 +17,7 @@ describe('ComparisonPolicySchema', () => {
         ignoreQueryParams: [],
         compareResponseHash: false,
         counts: 'blocking',
+        unstableCounts: [],
       },
       visual: { mode: 'informative', threshold: 0.01, ignoreRegions: [] },
       performance: { mode: 'informative', maxSlowdownPct: 20 },

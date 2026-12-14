@@ -67,6 +67,35 @@ describe('diffNetwork', () => {
     expect(severityOf(lenient, 'requests[GET /api/lines].status')).not.toBe('informative');
   });
 
+  describe('network.unstableCounts', () => {
+    const unstable = comparisonPolicyOf({
+      network: { unstableCounts: ['GET /api/orders*'] },
+    });
+    const severityOf = (d: { path: string; severity?: string }[], p: string) =>
+      d.find((x) => x.path === p)?.severity;
+
+    it('is informative when both sides made the matching call at least once', () => {
+      const d = diffNetwork(net(e()), net(e(), e()), unstable);
+      expect(severityOf(d, 'requests[GET /api/orders].count')).toBe('informative');
+    });
+
+    it('stays blocking when one side made no call (0 vs N)', () => {
+      const d = diffNetwork(net(), net(e(), e()), unstable);
+      expect(paths(d)).toEqual(['requests[GET /api/orders].count']);
+      expect(severityOf(d, 'requests[GET /api/orders].count')).not.toBe('informative');
+    });
+
+    it('stays blocking for a call that matches no glob, and for other paths', () => {
+      const d = diffNetwork(
+        net(e({ path: '/api/lines' }), e()),
+        net(e({ path: '/api/lines' }), e({ path: '/api/lines' }), e({ status: 500 })),
+        unstable,
+      );
+      expect(severityOf(d, 'requests[GET /api/lines].count')).not.toBe('informative');
+      expect(severityOf(d, 'requests[GET /api/orders].status')).not.toBe('informative');
+    });
+  });
+
   it('compares the response hashes only when the policy asks, and only where both have one', () => {
     const a = net(e({ responseBodyHash: 'x' }), e({ path: '/api/img' }));
     const b = net(e({ responseBodyHash: 'y' }), e({ path: '/api/img', responseBodyHash: 'z' }));

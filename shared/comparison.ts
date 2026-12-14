@@ -244,6 +244,12 @@ export const ComparisonPolicySchema = z.object({
        * or repeat reads differently while showing the same data: 'informative' still reports it.
        */
       counts: z.enum(['informative', 'blocking']).default('blocking'),
+      /**
+       * Call keys ('METHOD /path*', `*` for any characters) whose count may differ by timing: a
+       * '.count' difference of such a call is informative when both sides made it at least once.
+       * 0 against N still blocks.
+       */
+      unstableCounts: z.array(z.string().min(1).max(500)).max(50).default([]),
     })
     .prefault({}),
   visual: z
