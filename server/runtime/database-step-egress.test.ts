@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright';
 import { egressPolicyDeps } from '../platform/egress-policy';
-import { pickDatabaseAddress, vetDatabaseTarget, type DatabaseRunner } from './database-step';
+import {
+  databaseProbeDeps,
+  pickDatabaseAddress,
+  vetDatabaseTarget,
+  type DatabaseRunner,
+} from './database-step';
 import { executeStep, type ExecutableStep } from '../web/step-executor';
 
 /** The queryDatabase step goes through the egress policy before any driver is invoked (audit A-01). */
@@ -89,6 +94,65 @@ describe('the address handed to the driver', () => {
       'sqlserver://u:secretpw@itgall13836:1433/x',
     );
     expect(target.ip).toBe('10.0.0.35');
+  });
+
+  it('connects to the next address when the first one is unreachable (host-only adapter)', async () => {
+    vi.stubEnv('EGRESS_PRIVATE_TARGETS', 'allow');
+    egressPolicyDeps.lookupAll = async () => [
+      { address: '192.168.56.1', family: 4 },
+      { address: '10.0.0.35', family: 4 },
+    ];
+    const tried: string[] = [];
+    const previous = databaseProbeDeps.reachable;
+    databaseProbeDeps.reachable = async (ip) => {
+      tried.push(ip);
+      return ip === '10.0.0.35';
+    };
+    try {
+      const target = await vetDatabaseTarget(
+        'sqlserver',
+        'sqlserver://u:secretpw@itgall13836:1433/x',
+      );
+      expect(target.ip).toBe('10.0.0.35');
+      expect(tried).toEqual(['192.168.56.1', '10.0.0.35']);
+    } finally {
+      databaseProbeDeps.reachable = previous;
+    }
+  });
+
+  it('keeps the first candidate when none answers, so the driver reports it', async () => {
+    vi.stubEnv('EGRESS_PRIVATE_TARGETS', 'allow');
+    egressPolicyDeps.lookupAll = async () => [
+      { address: '192.168.56.1', family: 4 },
+      { address: '10.0.0.35', family: 4 },
+    ];
+    const previous = databaseProbeDeps.reachable;
+    databaseProbeDeps.reachable = async () => false;
+    try {
+      const target = await vetDatabaseTarget('sqlserver', 'sqlserver://u:p@h:1433/x');
+      expect(target.ip).toBe('192.168.56.1');
+    } finally {
+      databaseProbeDeps.reachable = previous;
+    }
+  });
+
+  it('still refuses when any resolved address is denied, before probing', async () => {
+    vi.stubEnv('EGRESS_PRIVATE_TARGETS', 'deny');
+    egressPolicyDeps.lookupAll = async () => [
+      { address: '93.184.216.34', family: 4 },
+      { address: '10.0.0.7', family: 4 },
+    ];
+    const probe = vi.fn(async () => true);
+    const previous = databaseProbeDeps.reachable;
+    databaseProbeDeps.reachable = probe;
+    try {
+      await expect(vetDatabaseTarget('sqlserver', 'sqlserver://u:p@h:1433/x')).rejects.toThrow(
+        /egress policy/,
+      );
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      databaseProbeDeps.reachable = previous;
+    }
   });
 
   it('keeps a routable IPv6 when there is no IPv4', () => {
