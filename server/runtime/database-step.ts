@@ -101,8 +101,58 @@ export async function vetDatabaseTarget(
     return { host };
   }
   const port = parsed.port ? Number(parsed.port) : undefined;
+  // Every answer was vetted by resolveVetted (one denied answer refuses the name); only vetted
+  // addresses are probed or returned.
   const answers = await resolveVetted(normalizeHostname(host), policy);
-  return { host, port, ip: pickDatabaseAddress(answers) };
+  const candidates = databaseAddressCandidates(answers);
+  let ip = candidates[0];
+  if (candidates.length > 1) {
+    const probePort = port ?? DEFAULT_PORTS[kind];
+    for (const candidate of candidates) {
+      if (await databaseProbeDeps.reachable(candidate, probePort, PROBE_TIMEOUT_MS)) {
+        ip = candidate;
+        break;
+      }
+    }
+  }
+  return { host, port, ip };
+}
+
+const DEFAULT_PORTS: Record<DatabaseKind, number> = {
+  postgres: 5432,
+  mysql: 3306,
+  sqlserver: 1433,
+};
+const PROBE_TIMEOUT_MS = 3000;
+
+/** A field so a test can stand in for the network. */
+export const databaseProbeDeps = {
+  reachable: (ip: string, port: number, timeoutMs: number): Promise<boolean> =>
+    new Promise((resolve) => {
+      const socket = net.connect({ host: ip, port });
+      const done = (ok: boolean) => {
+        socket.destroy();
+        resolve(ok);
+      };
+      socket.setTimeout(timeoutMs, () => done(false));
+      socket.once('connect', () => done(true));
+      socket.once('error', () => done(false));
+    }),
+};
+
+/**
+ * The addresses a name resolved to, in the order to try them: IPv4 first, then the other routable
+ * ones; link-local IPv6 only when nothing else is left. A machine name can resolve to an adapter
+ * that is down (a VirtualBox host-only 192.168.56.1) before the real one.
+ */
+export function databaseAddressCandidates(
+  answers: readonly { address: string; family: number }[],
+): string[] {
+  const usable = answers.filter((a) => !(a.family === 6 && /^fe[89ab]/i.test(a.address)));
+  const pool = usable.length ? usable : answers;
+  return [...pool.filter((a) => a.family === 4), ...pool.filter((a) => a.family !== 4)].map(
+    (a) => a.address,
+  );
 }
 
 /**
