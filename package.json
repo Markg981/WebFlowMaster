@@ -129,7 +129,7 @@
     "drizzle-orm": "^0.45.4",
     "drizzle-zod": "^0.8.3",
     "exceljs": "^4.4.0",
-    "express": "^4.21.2",
+    "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.18.1",
     "fs-extra": "^11.4.1",
@@ -170,7 +170,7 @@
   "devDependencies": {
     "@electric-sql/pglite-socket": "^0.3.3",
     "@playwright/test": "1.63.0",
-    "@types/express": "4.17.21",
+    "@types/express": "5.0.6",
     "@types/express-session": "^1.19.0",
     "@types/fs-extra": "^11.0.4",
     "@types/mssql": "^12.3.2",
