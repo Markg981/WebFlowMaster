@@ -30,7 +30,7 @@ describe('serveDocs', () => {
     const a = express();
     a.use(securityHeaders({ NODE_ENV: 'production', CONTENT_SECURITY_POLICY: csp }));
     serveDocs(a, docs);
-    a.use('*', (_req, res) => res.type('html').send('<!DOCTYPE html><html>client</html>'));
+    a.use((_req, res) => res.type('html').send('<!DOCTYPE html><html>client</html>'));
     return a;
   }
 
@@ -69,7 +69,7 @@ describe('apiNotFound', () => {
   const app = express();
   app.get('/api/user', (_req, res) => res.json({ ok: true }));
   app.use('/api', apiNotFound);
-  app.use('*', (_req, res) => res.type('html').send('<!DOCTYPE html><html></html>'));
+  app.use((_req, res) => res.type('html').send('<!DOCTYPE html><html></html>'));
 
   it('answers an /api path no route handles with a JSON 404, not the client (collaudo SEC-17)', async () => {
     const res = await request(app).post('/api/reports/generate').send({});
