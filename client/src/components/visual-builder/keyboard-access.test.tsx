@@ -25,8 +25,6 @@ vi.mock('@xyflow/react', () => ({
   MarkerType: { ArrowClosed: 'arrowclosed' },
   ConnectionMode: { Loose: 'loose' },
   addEdge: (e: unknown, es: unknown[]) => [...es, e],
-  applyNodeChanges: (_c: unknown, n: unknown) => n,
-  applyEdgeChanges: (_c: unknown, e: unknown) => e,
   ReactFlow: ({ nodes, nodeTypes }: any) => {
     const Node = nodeTypes.testNode;
     return (

@@ -5,8 +5,6 @@ import {
   Node,
   Edge,
   addEdge,
-  applyNodeChanges,
-  applyEdgeChanges,
   OnNodesChange,
   OnEdgesChange,
   OnConnect,
@@ -154,12 +152,12 @@ export function VisualTestBuilder({
   ]);
 
   const onNodesChange: OnNodesChange = useCallback(
-    (changes) => setNodes((nds) => applyNodeChanges(changes, nds) as Node<TestNodeData>[]),
+    (changes) => setNodes((nds) => changes.applyTo(nds) as Node<TestNodeData>[]),
     [],
   );
 
   const onEdgesChange: OnEdgesChange = useCallback(
-    (changes) => setEdges((eds) => applyEdgeChanges(changes, eds)),
+    (changes) => setEdges((eds) => changes.applyTo(eds)),
     [],
   );
 
@@ -295,6 +293,8 @@ export function VisualTestBuilder({
           nodeTypes={nodeTypes}
           connectionMode={ConnectionMode.Strict}
           fitView
+          // Since v13 the canvas follows the system theme, not the app's; keep it as designed.
+          forceColorMode="light"
           className="bg-dot-pattern"
           proOptions={{ hideAttribution: true }}
         >
