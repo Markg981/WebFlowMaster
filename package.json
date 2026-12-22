@@ -225,9 +225,6 @@
     "tedious": "20.5.0",
     "@azure/msal-node": "^7.1.0",
     "dompurify": "3.5.0",
-    "express": {
-      "body-parser": "1.20.9"
-    },
     "cross-spawn": "7.1.2",
     "unzipper": "0.12.5"
   },

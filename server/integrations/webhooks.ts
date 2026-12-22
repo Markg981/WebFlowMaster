@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { asyncRouter } from '../platform/middleware/async-router';
+import { asyncRouter, type StringParams } from '../platform/middleware/async-router';
 import { privilegedDb } from '../platform/db';
 import { testPlanWebhooks, testPlans } from '@shared/schema';
 import { eq } from 'drizzle-orm';
@@ -20,7 +20,7 @@ const pathTokenWarned = new Set<number>();
  *
  * The token is matched by its hash: the table no longer holds any token, only what it hashes to.
  */
-async function executeWebhook(req: Request, res: Response) {
+async function executeWebhook(req: Request<StringParams>, res: Response) {
   const token = webhookTokenFromRequest(
     req.headers as Record<string, string | string[] | undefined>,
     req.params.token,

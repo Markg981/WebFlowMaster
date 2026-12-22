@@ -45,6 +45,8 @@ app.use(
     draining: () => !draining,
   }),
 );
+// Express 5 parses queries flat unless told otherwise; keep the nested form it had in 4.
+app.set('query parser', 'extended');
 app.use(applicationMetrics.middleware);
 app.use(mailProviderBodyParser);
 app.use(billingWebhookBodyParser);

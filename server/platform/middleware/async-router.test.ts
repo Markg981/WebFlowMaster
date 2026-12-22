@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
 import request from 'supertest';
-import { asyncRouter } from './async-router';
+import { asyncRouter, wildcardPath } from './async-router';
 
 const caught: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(500).json({ caught: (err as Error).message });
@@ -89,5 +89,25 @@ describe('asyncRouter', () => {
 
     expect(response.status).toBe(418);
     expect(response.body).toEqual({ handled: 'first' });
+  });
+
+  it('gives a handler an empty body when the request carries none', async () => {
+    const router = asyncRouter();
+    router.post('/run', async (req, res) => res.json({ body: req.body }));
+    const app = express();
+    app.use(express.json());
+    app.use(router);
+
+    expect((await request(app).post('/run')).body).toEqual({ body: {} });
+    expect((await request(app).post('/run').send({ a: 1 })).body).toEqual({ body: { a: 1 } });
+  });
+
+  it('reads the rest of the URL from a wildcard, decoded and with its slashes', async () => {
+    const router = asyncRouter();
+    router.get('/files/{*path}', async (req, res) => res.json(wildcardPath(req, 'path')));
+    const app = appWith(router);
+
+    expect((await request(app).get('/files/a/b%20c.png')).body).toBe('a/b c.png');
+    expect((await request(app).get('/files/')).body).toBe('');
   });
 });

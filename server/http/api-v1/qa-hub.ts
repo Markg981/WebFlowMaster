@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { hubJobs } from '@shared/schema';
 import type { ApiScope } from '@shared/api-scopes';
 import { withTenantTransaction } from '../../platform/middleware/tenancy';
+import type { StringParams } from '../../platform/middleware/async-router';
 import { requireScope } from '../middleware/require-scope';
 import { sharedHeavyRateLimit } from '../middleware/rate-limits';
 import { HubSourceError } from '../../integrations/testcases-hub';
@@ -51,7 +52,7 @@ export function registerQaHubRoutes(router: Router) {
     method: 'get' | 'post',
     path: string,
     scope: ApiScope,
-    handler: (req: Request, res: Response) => Promise<unknown>,
+    handler: (req: Request<StringParams>, res: Response) => Promise<unknown>,
     heavy = false,
   ) {
     const guards = [requireScope(scope), handled(handler)];

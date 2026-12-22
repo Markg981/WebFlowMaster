@@ -38,6 +38,7 @@ import {
   getTenantOrgId,
   type TenantTx,
 } from '../../platform/middleware/tenancy';
+import type { StringParams } from '../../platform/middleware/async-router';
 import { auditActor, recordAudit } from '../../tenancy/audit';
 import { recordTestVersion, recordTypedTestVersion } from '../../authoring/test-version-store';
 import { BddDefinitionError, prepareBddForSave } from '../../bdd/bdd-definition';
@@ -368,8 +369,8 @@ export function page(req: Request) {
   return parsed.data;
 }
 export function handled(
-  handler: (req: Request, res: Response) => Promise<unknown>,
-): RequestHandler {
+  handler: (req: Request<StringParams>, res: Response) => Promise<unknown>,
+): RequestHandler<StringParams> {
   return async (req, res) => {
     try {
       await handler(req, res);
@@ -699,7 +700,7 @@ export function registerAuthoringRoutes(router: Router) {
     method: 'get' | 'post' | 'patch' | 'put' | 'delete',
     path: string,
     scope: ApiScope,
-    handler: (req: Request, res: Response) => Promise<unknown>,
+    handler: (req: Request<StringParams>, res: Response) => Promise<unknown>,
     response: string,
     status = 200,
     schema?: keyof typeof authoringSchemas,
