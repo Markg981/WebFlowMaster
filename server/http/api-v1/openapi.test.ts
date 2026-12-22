@@ -44,8 +44,8 @@ function served() {
   for (const layer of (router as unknown as { stack: Layer[] }).stack) {
     const route = layer.route;
     if (!route || typeof route.path !== 'string') continue; // the catch-all for unknown paths
-    // `:path(*)` takes the rest of the URL; the document names it like any other parameter.
-    const path = route.path.replace(/:(\w+)(\(\*\))?/g, '{$1}');
+    // `{*path}` takes the rest of the URL; the document names it like any other parameter.
+    const path = route.path.replace(/\{\*(\w+)\}|:(\w+)/g, (_m, rest, one) => `{${rest ?? one}}`);
     for (const method of Object.keys(route.methods)) {
       if (method === '_all') continue;
       const scope = route.stack.map((s) => s.handle.scope).find(Boolean);

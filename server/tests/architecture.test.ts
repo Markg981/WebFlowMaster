@@ -315,10 +315,9 @@ describe('route modules cannot query outside the tenant context', () => {
   });
 
   /**
-   * Express 4 ignores what a handler returns, so an async handler that throws outside a
-   * try/catch in a plain Router leaves the request hanging. asyncRouter() hands every such
-   * rejection to the error middleware; a module creating a plain Router() would bring the
-   * hang back for each of its handlers without a try/catch.
+   * asyncRouter() gives a handler the `{}` body Express 4 had when a request carries none.
+   * In a plain Router, Express 5 leaves `req.body` undefined, so a handler that reads it
+   * fails on a call without a body.
    */
   it('every route module creates its router with asyncRouter()', () => {
     const files = routeFiles();

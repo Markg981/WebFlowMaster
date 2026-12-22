@@ -1,4 +1,4 @@
-import { asyncRouter } from '../../platform/middleware/async-router';
+import { asyncRouter, wildcardPath } from '../../platform/middleware/async-router';
 import { stepListOf } from '@shared/mobile';
 
 import { and, eq, sql } from 'drizzle-orm';
@@ -196,13 +196,13 @@ export function stepsWithArtifactUrls(
 
 // GET /api/test-plan-executions/:executionId/artifacts/<path below the run directory>
 router.get(
-  '/api/test-plan-executions/:executionId/artifacts/*',
+  '/api/test-plan-executions/:executionId/artifacts/{*path}',
   requireRole('viewer'),
   async (req, res) => {
     if (!req.isAuthenticated()) return res.status(401).json({ error: 'Unauthorized' });
 
     const { executionId } = req.params;
-    const requestedPath = decodeURIComponent((req.params as Record<string, string>)[0] ?? '');
+    const requestedPath = decodeURIComponent(wildcardPath(req, 'path'));
 
     // No organization predicate: RLS supplies it, so another tenant's execution is not found
     // rather than forbidden — the id itself tells the caller nothing.

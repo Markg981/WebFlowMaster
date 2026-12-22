@@ -96,7 +96,7 @@ export function serveDocs(app: Express, docsDir: string | null = defaultDocsDir(
   // cleanUrls: /docs/en/guide/results is results.html.
   app.use(DOCS_PATH, express.static(docsDir, { extensions: ['html'] }));
   app.use(DOCS_PATH, (_req, res) => {
-    res.status(404).sendFile(path.join(docsDir, '404.html'));
+    res.status(404).sendFile('404.html', { root: docsDir });
   });
 }
 
@@ -116,7 +116,8 @@ export function serveStatic(app: Express) {
 
   // Anything that is not a file is a client route: hand back index.html and let the router
   // in the browser deal with it.
-  app.use('*', (_req, res) => {
-    res.sendFile(path.resolve(distPath, 'index.html'));
+  app.use((_req, res) => {
+    // `root` keeps a dot directory above the build from being refused as a dotfile.
+    res.sendFile('index.html', { root: distPath });
   });
 }

@@ -22,6 +22,7 @@ import {
   getTenantOrgId,
   type TenantTx,
 } from '../../platform/middleware/tenancy';
+import { wildcardPath, type StringParams } from '../../platform/middleware/async-router';
 import { auditActor, changedFields, recordAudit } from '../../tenancy/audit';
 import schedulerService, {
   assertValidTimezone,
@@ -237,7 +238,7 @@ async function scheduleWithPlan(tx: TenantTx, id: string) {
   const { testPlanName, ...schedule } = row;
   return { schedule, testPlanName };
 }
-async function setScheduleActive(req: Request, res: Response, isActive: boolean) {
+async function setScheduleActive(req: Request<StringParams>, res: Response, isActive: boolean) {
   const id = req.params.scheduleId;
   const result = await withTenantTransaction(async (tx) => {
     await scheduleWithPlan(tx, id);
@@ -337,7 +338,7 @@ export function registerManagementRoutes(router: Router) {
     method: 'get' | 'post' | 'patch' | 'put' | 'delete',
     path: string,
     scope: ApiScope,
-    handler: (req: Request, res: Response) => Promise<unknown>,
+    handler: (req: Request<StringParams>, res: Response) => Promise<unknown>,
     response: string,
     status = 200,
     schema?: keyof typeof managementSchemas,
@@ -878,7 +879,7 @@ export function registerManagementRoutes(router: Router) {
   );
   route(
     'get',
-    '/api/v1/runs/:runId/artifacts/:path(*)',
+    '/api/v1/runs/:runId/artifacts/{*path}',
     'runs:read',
     async (req, res) => {
       const found = await withTenantTransaction(async (tx) => {
@@ -903,7 +904,7 @@ export function registerManagementRoutes(router: Router) {
       const { run, access } = found!;
       // The key is the run's own directory and the path below it. The check is what decides
       // that a request for ../../../.env is not a screenshot, whichever store would be asked.
-      const relative = String(req.params.path ?? '').replace(/\\/g, '/');
+      const relative = wildcardPath(req, 'path').replace(/\\/g, '/');
       let key: string;
       try {
         key = assertSafeKey(`${RESULTS_PREFIX}${run.testPlanId}/${run.id}/${relative}`);
