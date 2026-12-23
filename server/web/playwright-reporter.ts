@@ -209,7 +209,9 @@ export class PlaywrightReporter {
       if (!handle) return nothing;
       const previous = await handle.evaluate((el) => {
         const style = el.getAttribute('style');
-        el.style.border = '2px solid red';
+        // An outline takes no layout space: a border grew a mat-select from 36 to 40 px and its overlay opened 4 px away.
+        el.style.outline = '2px solid red';
+        el.style.outlineOffset = '-2px';
         el.style.backgroundColor = 'rgba(255,0,0,0.1)';
         return style;
       });

@@ -279,13 +279,20 @@ export class AdhocRunner {
             message: 'PS:executeAdhocSequence - Navigation complete. Attempting screenshot...',
             testName,
           });
-          const screenshotBuffer = await page.screenshot({ type: 'png' });
-          const screenshot = screenshotBuffer.toString('base64');
+          const screenshotBuffer = await evidenceScreenshot(page, (reason) =>
+            resolvedLogger.warn({
+              message: 'PS:executeAdhocSequence - No screenshot for the initial navigation',
+              testName,
+              reason,
+            }),
+          );
           stepResults.push({
             name: 'Load Page',
             type: 'navigation',
             status: 'passed',
-            screenshot: `data:image/png;base64,${screenshot}`,
+            screenshot: screenshotBuffer
+              ? `data:image/png;base64,${screenshotBuffer.toString('base64')}`
+              : undefined,
             details: `Successfully navigated to ${payload.url}`,
           });
         } catch (e: any) {
