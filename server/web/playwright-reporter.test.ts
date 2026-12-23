@@ -328,6 +328,38 @@ describe('the highlight', () => {
   });
 });
 
+describe('the highlight takes no layout space', () => {
+  it('sets an outline, no border, and the box keeps its size while the action runs', async () => {
+    await page.evaluate(() => {
+      const el = document.getElementById('first')!;
+      const r = el.getBoundingClientRect();
+      (window as any).__rest = { w: r.width, h: r.height };
+      el.addEventListener('click', () => {
+        const b = el.getBoundingClientRect();
+        const s = el.style;
+        (window as any).__during = {
+          w: b.width,
+          h: b.height,
+          border: s.border,
+          borderWidth: s.borderWidth,
+          outline: s.outline,
+        };
+      });
+    });
+    const reporter = new PlaywrightReporter(page);
+    await reporter.click('#first');
+    const { rest, during } = await page.evaluate(() => ({
+      rest: (window as any).__rest,
+      during: (window as any).__during,
+    }));
+    expect(during.border).toBe('');
+    expect(during.borderWidth).toBe('');
+    expect(during.outline).toContain('red');
+    expect(during.w).toBe(rest.w);
+    expect(during.h).toBe(rest.h);
+  });
+});
+
 describe('the AI is asked only with the organization consent and under its daily cap', () => {
   const setConsent = (id: number, aiEnabled: boolean) =>
     privilegedDb.update(organizations).set({ aiEnabled }).where(eq(organizations.id, id));
