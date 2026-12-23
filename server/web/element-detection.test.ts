@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'http';
 import type { AddressInfo } from 'net';
+import { chromium } from 'playwright';
 
 /**
  * Selector generation against Angular-shaped markup.
@@ -386,4 +387,28 @@ describe('the element list after the sequence has run', () => {
     expect(ids(result)).toContain('modal-confirm');
     expect(result.detection?.screenshot).toMatch(/^data:image\/png;base64,/);
   }, 120_000);
+
+  it('goes on when Chromium cannot capture the page it has just loaded', async () => {
+    const browser = await chromium.launch();
+    const pagePrototype = Object.getPrototypeOf(await browser.newPage());
+    await browser.close();
+    const refused = new Error(
+      'Protocol error (Page.captureScreenshot): Unable to capture screenshot',
+    );
+    const screenshot = vi
+      .spyOn(pagePrototype, 'screenshot')
+      .mockRejectedValueOnce(refused)
+      .mockRejectedValueOnce(refused);
+    try {
+      const result = await runBuilderPreview('#open-modal');
+
+      expect(screenshot.mock.calls.length).toBeGreaterThan(2);
+      expect(result.success).toBe(true);
+      expect(result.steps[0]).toMatchObject({ name: 'Load Page', status: 'passed' });
+      expect(result.steps[0].screenshot).toBeUndefined();
+      expect(ids(result)).toContain('modal-confirm');
+    } finally {
+      screenshot.mockRestore();
+    }
+  }, 90_000);
 });
