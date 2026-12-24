@@ -746,15 +746,33 @@ export async function runCli(options: CliOptions, io: CliIo): Promise<number> {
     return EXIT_TOOL_ERROR;
   }
 
-  const call: Call = async (path, init = {}) =>
-    io.fetchImpl(`${options.baseUrl!.replace(/\/+$/, '')}${path}`, {
-      ...init,
-      headers: {
-        'X-API-Key': options.apiKey!,
-        'Content-Type': 'application/json',
-        ...((init.headers as Record<string, string> | undefined) ?? {}),
-      },
-    });
+  // A GET whose fetch rejects (network error, never an HTTP answer) is retried: one dropped
+  // connection while polling must not throw away a long comparison. POST/PATCH are sent once
+  // (a second one could start a second run).
+  const retryWaitsMs = [2000, 5000, 10000, 20000, 30000];
+  const call: Call = async (path, init = {}) => {
+    const send = () =>
+      io.fetchImpl(`${options.baseUrl!.replace(/\/+$/, '')}${path}`, {
+        ...init,
+        headers: {
+          'X-API-Key': options.apiKey!,
+          'Content-Type': 'application/json',
+          ...((init.headers as Record<string, string> | undefined) ?? {}),
+        },
+      });
+    const isGet = (init.method ?? 'GET').toUpperCase() === 'GET';
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await send();
+      } catch (error) {
+        if (!isGet || attempt >= retryWaitsMs.length) throw error;
+        io.error(
+          `Network error on GET ${path} (${error instanceof Error ? error.message : String(error)}); retry ${attempt + 1} of ${retryWaitsMs.length} in ${retryWaitsMs[attempt] / 1000} s.`,
+        );
+        await io.sleep(retryWaitsMs[attempt]);
+      }
+    }
+  };
 
   try {
     if (options.command === 'tests') return await testsFile(options, io, call);
