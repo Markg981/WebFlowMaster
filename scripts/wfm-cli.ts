@@ -764,10 +764,10 @@ export async function runCli(options: CliOptions, io: CliIo): Promise<number> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         return await send();
-      } catch (error: any) {
+      } catch (error) {
         if (!isGet || attempt >= retryWaitsMs.length) throw error;
         io.error(
-          `Network error on GET ${path} (${error?.message ?? String(error)}); retry ${attempt + 1} of ${retryWaitsMs.length} in ${retryWaitsMs[attempt] / 1000} s.`,
+          `Network error on GET ${path} (${error instanceof Error ? error.message : String(error)}); retry ${attempt + 1} of ${retryWaitsMs.length} in ${retryWaitsMs[attempt] / 1000} s.`,
         );
         await io.sleep(retryWaitsMs[attempt]);
       }
