@@ -6,7 +6,7 @@ openssl_version=3.5.5-1ubuntu3.8
 curl_version=8.18.0-1ubuntu2.9
 brotli_version=1.2.0-3ubuntu0.1
 apt_version=3.2.1ubuntu0.1
-glibc_version=2.43-2ubuntu2.8
+glibc_version=2.43-2ubuntu2.9
 dbus_version=1.16.2-2ubuntu4.1
 shadow_version=1:4.17.4-2ubuntu3.2
 # Ubuntu mirrors can drop connections during parallel CI image builds.

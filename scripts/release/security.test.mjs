@@ -53,7 +53,7 @@ test('every base stage applies fixed OS packages and preserves the runtime UID',
   assert.match(script, /curl_version=8\.18\.0-1ubuntu2\.9/);
   assert.match(script, /brotli_version=1\.2\.0-3ubuntu0\.1/);
   assert.match(script, /apt_version=3\.2\.1ubuntu0\.1/);
-  assert.match(script, /glibc_version=2\.43-2ubuntu2\.8/);
+  assert.match(script, /glibc_version=2\.43-2ubuntu2\.9/);
   assert.match(script, /dbus_version=1\.16\.2-2ubuntu4\.1/);
   assert.match(script, /shadow_version=1:4\.17\.4-2ubuntu3\.2/);
   assert.match(script, /rm -f \/usr\/bin\/pebble/);

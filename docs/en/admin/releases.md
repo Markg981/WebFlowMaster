@@ -316,7 +316,7 @@ the exact Ubuntu security versions `3.5.5-1ubuntu3.8` for libssl3t64, openssl an
 openssl-provider-legacy, and `8.18.0-1ubuntu2.9` for curl, libcurl4t64 and
 libcurl3t64-gnutls (CVE-2026-92392), and `1.2.0-3ubuntu0.1` for libbrotli1
 (CVE-2026-111497), and `3.2.1ubuntu0.1` for apt and libapt-pkg7.0
-(CVE-2026-109518), and `2.43-2ubuntu2.8` for libc6, libc-bin and
+(CVE-2026-109518), and `2.43-2ubuntu2.9` for libc6, libc-bin and
 libc-gconv-modules-extra (CVE-2026-136270), and `1.16.2-2ubuntu4.1` for dbus,
 dbus-bin, dbus-daemon, dbus-user-session, dbus-session-bus-common,
 dbus-system-bus-common and libdbus-1-3 (CVE-2026-143951), and `1:4.17.4-2ubuntu3.2` for passwd and
