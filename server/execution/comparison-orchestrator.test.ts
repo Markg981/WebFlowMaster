@@ -571,3 +571,202 @@ describe('the finalizer', () => {
     }
   });
 });
+
+describe('reusing an ended baseline run (TD-047)', () => {
+  /** A first comparison whose baseline run has ended: the run a second comparison may reuse. */
+  async function endedBaseline() {
+    const first = await create(orchestratorWith());
+    const runId = first.comparison.baselineExecutionId!;
+    await endRun(runId, 'completed');
+    return { first: first.comparison, runId };
+  }
+
+  function spied(options: { currentInputs?: any } = {}) {
+    const real = executions();
+    const enqueue = vi.fn(real.enqueue);
+    const replay = vi.fn(real.replay);
+    const orchestrator = createComparisonOrchestrator({
+      executions: { ...real, enqueue, replay },
+      engine,
+      notify,
+      ...options,
+    });
+    return { orchestrator, enqueue, replay };
+  }
+
+  const reuse = (
+    orchestrator: ReturnType<typeof createComparisonOrchestrator>,
+    baselineRunId: string,
+    input: Record<string, unknown> = {},
+  ) =>
+    asUs(() =>
+      orchestrator.create({
+        planId,
+        requestedByUserId: userId,
+        input: {
+          baselineEnvironmentId: prodId,
+          candidateEnvironmentId: stagingId,
+          mode: 'sequential',
+          baselineRunId,
+          ...input,
+        } as any,
+      }),
+    );
+
+  it('enqueues nothing, replays the run once, and completes through the engine', async () => {
+    const { first, runId } = await endedBaseline();
+    const { orchestrator, enqueue, replay } = spied();
+
+    const { comparison } = await reuse(orchestrator, runId, { candidateDelaySeconds: 600 });
+
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(replay).toHaveBeenCalledTimes(1);
+    expect(replay.mock.calls[0][0]).toBe(runId);
+    expect(comparison).toMatchObject({
+      status: 'running',
+      baselineExecutionId: runId,
+      candidateDelaySeconds: 0,
+    });
+    expect(comparison.id).not.toBe(first.id);
+    expect(comparison.candidateExecutionId).toBeTruthy();
+    // The run stays what it was: the baseline of the first comparison, ended.
+    const baseline = await executionRow(runId);
+    expect(baseline.status).toBe('completed');
+    expect(readExecutionSnapshot(baseline.configurationSnapshot)?.comparison?.id).toBe(first.id);
+    const candidate = await executionRow(comparison.candidateExecutionId!);
+    expect(readExecutionSnapshot(candidate.configurationSnapshot)?.comparison).toEqual({
+      id: comparison.id,
+      role: 'candidate',
+    });
+
+    await endRun(comparison.candidateExecutionId!, 'completed');
+    const done = await asUs(() => orchestrator.advance(comparison.id));
+    expect(done).toMatchObject({ status: 'completed', verdict: 'parity' });
+    expect(engine).toHaveBeenCalledTimes(1);
+  });
+
+  it('is refused, and nothing is enqueued or replayed, when the run cannot be the baseline', async () => {
+    const { runId } = await endedBaseline();
+    const { orchestrator, enqueue, replay } = spied();
+    const refuse = async (
+      baselineRunId: string,
+      code: string,
+      status: number,
+      input: Record<string, unknown> = {},
+    ) => {
+      await expect(reuse(orchestrator, baselineRunId, input)).rejects.toMatchObject({
+        code,
+        status,
+      });
+      expect(enqueue).not.toHaveBeenCalled();
+      expect(replay).not.toHaveBeenCalled();
+      expect(await privilegedDb.select().from(comparisonRuns)).toHaveLength(1);
+    };
+
+    await refuse(uuidv4(), 'baseline_run_not_found', 404);
+
+    // Another baseline environment than the one the run ran against.
+    await refuse(runId, 'baseline_run_other_side', 409, {
+      baselineEnvironmentId: stagingId,
+      candidateEnvironmentId: prodId,
+    });
+    // Another address.
+    await refuse(runId, 'baseline_run_other_side', 409, {
+      baselineEnvironmentId: undefined,
+      baselineUrl: 'https://old.example.test',
+      candidateUrl: 'https://new.example.test',
+    });
+    // Another recorded address.
+    await refuse(runId, 'baseline_run_other_side', 409, {
+      recordedUrl: 'https://rec.example.test',
+    });
+
+    // Not ended.
+    await privilegedDb
+      .update(testPlanExecutions)
+      .set({ status: 'running' })
+      .where(eq(testPlanExecutions.id, runId));
+    await refuse(runId, 'baseline_run_not_ended', 409);
+    await privilegedDb
+      .update(testPlanExecutions)
+      .set({ status: 'cancelled' })
+      .where(eq(testPlanExecutions.id, runId));
+    await refuse(runId, 'baseline_run_not_ended', 409);
+    await endRun(runId, 'completed');
+
+    // Of another plan.
+    const otherPlanId = uuidv4();
+    await privilegedDb
+      .insert(testPlans)
+      .values({ id: otherPlanId, name: 'Other', userId, organizationId } as any);
+    await privilegedDb
+      .update(testPlanExecutions)
+      .set({ testPlanId: otherPlanId })
+      .where(eq(testPlanExecutions.id, runId));
+    await refuse(runId, 'baseline_run_not_found', 404);
+    await privilegedDb
+      .update(testPlanExecutions)
+      .set({ testPlanId: planId })
+      .where(eq(testPlanExecutions.id, runId));
+
+    // A plain run is not captured as a side of a comparison.
+    const plain = await executions().enqueue({
+      planId,
+      requestedByUserId: userId,
+      trigger: 'manual',
+      environmentId: prodId,
+    });
+    await endRun(plain.id, 'completed');
+    // The plain run is a run too: the count of comparisons is what is checked.
+    enqueue.mockClear();
+    await refuse(plain.id, 'baseline_run_not_a_baseline', 409);
+
+    // The run cannot be replayed.
+    const row = await executionRow(runId);
+    const { provenance: _gone, ...snapshot } = row.configurationSnapshot as any;
+    await privilegedDb
+      .update(testPlanExecutions)
+      .set({ configurationSnapshot: snapshot })
+      .where(eq(testPlanExecutions.id, runId));
+    await refuse(runId, 'replay_unavailable', 409);
+  });
+
+  it('is refused as baseline_stale when the plan would freeze other tests today', async () => {
+    const { runId } = await endedBaseline();
+    const provenance = readExecutionSnapshot(
+      (await executionRow(runId)).configurationSnapshot,
+    )!.provenance!;
+    const stale = {
+      ...provenance,
+      definitions: provenance.definitions.map((row) => ({ ...row, fingerprint: 'changed' })),
+    };
+    const { orchestrator, enqueue, replay } = spied({ currentInputs: async () => stale });
+
+    await expect(reuse(orchestrator, runId)).rejects.toMatchObject({
+      code: 'baseline_stale',
+      status: 409,
+    });
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(replay).not.toHaveBeenCalled();
+    expect(await privilegedDb.select().from(comparisonRuns)).toHaveLength(1);
+  });
+
+  it('cancelling the second comparison stops its candidate and never the reused run', async () => {
+    const { runId } = await endedBaseline();
+    const { orchestrator } = spied();
+    const { comparison } = await reuse(orchestrator, runId);
+
+    const outcome = await asUs(() => orchestrator.cancel(comparison.id, 'Not needed'));
+    expect(outcome).toMatchObject({ outcome: 'cancelled' });
+    expect((await executionRow(comparison.candidateExecutionId!)).status).toBe('cancelled');
+    const baseline = await executionRow(runId);
+    expect(baseline.status).toBe('completed');
+    expect(baseline.failureCode ?? null).toBeNull();
+  });
+
+  it('still cancels the baseline of a comparison that ran its own', async () => {
+    const { comparison } = await create(orchestratorWith());
+    await asUs(() => orchestratorWith().cancel(comparison.id, 'Not needed'));
+    expect((await executionRow(comparison.baselineExecutionId!)).status).toBe('cancelled');
+  });
+});

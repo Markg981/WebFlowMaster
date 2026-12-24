@@ -201,7 +201,7 @@ export function renderComparisonReportHtml(
       (r.verdict === 'equivalent' && (r.differenceCount > 0 || r.differences.length > 0)),
   );
   const sideRow = (label: string, side: ComparisonReportModel['baseline']) =>
-    `<dt>${label}</dt><dd>${escapeHtml(side.environmentName)}${side.url ? ` · <span class="mono">${escapeHtml(side.url)}</span>` : ''} · <span class="mono">${escapeHtml(side.executionId ?? 'not started')}</span>${side.status ? ` · ${escapeHtml(side.status)}` : ''}${side.startedAt ? ` · ${when(side.startedAt)} → ${when(side.completedAt)}` : ''}</dd>`;
+    `<dt>${label}</dt><dd>${escapeHtml(side.environmentName)}${side.url ? ` · <span class="mono">${escapeHtml(side.url)}</span>` : ''} · <span class="mono">${escapeHtml(side.executionId ?? 'not started')}</span>${side.status ? ` · ${escapeHtml(side.status)}` : ''}${side.startedAt ? ` · ${when(side.startedAt)} → ${when(side.completedAt)}` : ''}${side.reused ? ` · <span class="tag">reused run</span> ended ${escapeHtml(side.reused.endedAt ?? 'at an unknown time')}${side.reused.fromComparisonId ? `, first run for comparison <span class="mono">${escapeHtml(side.reused.fromComparisonId)}</span>` : ''}; the two sides ran at different times` : ''}</dd>`;
 
   return `<!doctype html>
 <html lang="en">

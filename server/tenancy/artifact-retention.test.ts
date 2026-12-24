@@ -5,7 +5,7 @@ import fs from 'fs-extra';
 import { v4 as uuidv4 } from 'uuid';
 import { eq } from 'drizzle-orm';
 import { privilegedDb } from '../platform/db';
-import { testPlanExecutions, testPlans, users } from '@shared/schema';
+import { comparisonRuns, testPlanExecutions, testPlans, users } from '@shared/schema';
 import { createTestOrganization } from '../tests/factories';
 import { createS3ArtifactStore, type ArtifactStore } from './artifact-store';
 import { fakeS3 } from '../tests/fake-s3';
@@ -48,6 +48,7 @@ const rowOf = async (id: string) =>
   (await privilegedDb.select().from(testPlanExecutions).where(eq(testPlanExecutions.id, id)))[0];
 
 beforeEach(async () => {
+  await privilegedDb.delete(comparisonRuns);
   await privilegedDb.delete(testPlanExecutions);
   client = fakeS3();
   store = createS3ArtifactStore({ client, bucket: 'evidence' });
@@ -127,6 +128,38 @@ describe('purgeExpiredArtifacts', () => {
     expect(filesOf(planId, recent)).toHaveLength(2);
     expect(filesOf(planId, stillRunning)).toHaveLength(2);
     expect((await rowOf(done)).artifactsPurgedAt).toEqual(daysAgo(5));
+  });
+
+  it('keeps the evidence of an old run an open comparison names as its baseline, and purges it once none does (TD-047)', async () => {
+    const shared = await run({ completedAt: daysAgo(40) });
+    const plain = await run({ completedAt: daysAgo(40) });
+    const comparison = async (status: string) => {
+      const id = uuidv4();
+      await privilegedDb.insert(comparisonRuns).values({
+        id,
+        organizationId,
+        testPlanId: planId,
+        baselineEnvironmentName: 'prod',
+        candidateEnvironmentName: 'staging',
+        baselineExecutionId: shared,
+        status,
+      } as any);
+      return id;
+    };
+    const second = await comparison('running');
+
+    const first = await purgeExpiredArtifacts({ now, days: 30, store });
+
+    expect(first.purgedRuns).toBe(1);
+    expect(filesOf(planId, shared)).toHaveLength(2);
+    expect(filesOf(planId, plain)).toEqual([]);
+
+    await privilegedDb
+      .update(comparisonRuns)
+      .set({ status: 'completed' })
+      .where(eq(comparisonRuns.id, second));
+    expect((await purgeExpiredArtifacts({ now, days: 30, store })).purgedRuns).toBe(1);
+    expect(filesOf(planId, shared)).toEqual([]);
   });
 
   it('keeps everything when retention is 0', async () => {

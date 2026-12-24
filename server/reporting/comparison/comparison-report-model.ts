@@ -17,6 +17,7 @@ import {
   type ComparisonVerdict,
 } from '@shared/comparison';
 import { withTenantTransaction } from '../../platform/middleware/tenancy';
+import { baselineReuseOf } from '../../execution/comparison-baseline';
 import { runArtifactAccess, type EvidencePrincipal } from '../../tenancy/artifact-access';
 
 /**
@@ -51,6 +52,11 @@ export interface ComparisonReportSide {
   status: string | null;
   startedAt: Date | null;
   completedAt: Date | null;
+  /**
+   * Set on a baseline that is a run reused from an earlier comparison (TD-047): the two sides ran
+   * at different times, and the run was first the baseline of `fromComparisonId`.
+   */
+  reused?: { endedAt: string | null; fromComparisonId: string | null };
 }
 
 export interface ComparisonReportResult {
@@ -141,6 +147,7 @@ export async function loadComparisonReportModel(
             status: testPlanExecutions.status,
             startedAt: testPlanExecutions.startedAt,
             completedAt: testPlanExecutions.completedAt,
+            configurationSnapshot: testPlanExecutions.configurationSnapshot,
           })
           .from(testPlanExecutions)
           .where(inArray(testPlanExecutions.id, executionIds))
@@ -149,8 +156,10 @@ export async function loadComparisonReportModel(
       environmentName: string,
       url: string | null,
       executionId: string | null,
+      reusable = false,
     ): ComparisonReportSide => {
       const run = runs.find((r) => r.id === executionId);
+      const reuse = reusable ? baselineReuseOf(comparison, run) : null;
       return {
         environmentName,
         url,
@@ -158,6 +167,9 @@ export async function loadComparisonReportModel(
         status: run?.status ?? null,
         startedAt: run?.startedAt ?? null,
         completedAt: run?.completedAt ?? null,
+        ...(reuse
+          ? { reused: { endedAt: reuse.endedAt, fromComparisonId: reuse.fromComparisonId } }
+          : {}),
       };
     };
     const accessOf = (executionId: string | null) =>
@@ -233,6 +245,7 @@ export async function loadComparisonReportModel(
         comparison.baselineEnvironmentName,
         comparison.baselineUrl ?? null,
         comparison.baselineExecutionId,
+        true,
       ),
       candidate: side(
         comparison.candidateEnvironmentName,

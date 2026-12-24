@@ -1,5 +1,5 @@
 import { ADVISORY_KEYS, withAdvisoryLock } from '../platform/advisory-lock';
-import { and, asc, inArray, isNull, lt, eq } from 'drizzle-orm';
+import { and, asc, inArray, isNull, lt, eq, sql } from 'drizzle-orm';
 import { testPlanExecutions } from '@shared/schema';
 import { privilegedDb } from '../platform/db';
 import { runWithTenant, withTenantTransaction } from '../platform/middleware/tenancy';
@@ -74,6 +74,14 @@ export async function purgeExpiredArtifacts(
         isNull(testPlanExecutions.artifactsPurgedAt),
         inArray(testPlanExecutions.status, TERMINAL),
         lt(testPlanExecutions.completedAt, cutoff),
+        // A run an open comparison still names as a side keeps its evidence: a comparison that
+        // reuses an ended baseline run (TD-047) is compared against it, and links to its pictures.
+        sql`NOT EXISTS (
+          SELECT 1 FROM comparison_runs c
+          WHERE c.status IN ('queued', 'running', 'comparing')
+            AND (c.baseline_execution_id = ${testPlanExecutions.id}
+              OR c.candidate_execution_id = ${testPlanExecutions.id})
+        )`,
       ),
     )
     .orderBy(asc(testPlanExecutions.completedAt))
