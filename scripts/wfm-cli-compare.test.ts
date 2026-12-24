@@ -320,6 +320,37 @@ describe('running wfm compare', () => {
     expect(context.lines.some((l) => l.startsWith('::error title=WebFlowMaster::'))).toBe(true);
   });
 
+  it('retries a poll whose fetch rejects, and still ends with the verdict', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(comparison('running'), 202))
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(jsonResponse(comparison('completed', { identical: 3 })));
+    const context = io(fetchImpl);
+
+    expect(await runCli(options({ wait: true }), context)).toBe(EXIT_PASSED);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(context.errors.filter((l) => l.includes('fetch failed'))).toHaveLength(2);
+  });
+
+  it('sends a POST once: a rejected fetch is not retried', async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+    expect(await runCli(options(), io(fetchImpl))).toBe(EXIT_TOOL_ERROR);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives exit 2 when six attempts of a GET all fail', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(comparison('running'), 202))
+      .mockRejectedValue(new TypeError('fetch failed'));
+    const context = io(fetchImpl);
+    expect(await runCli(options({ wait: true }), context)).toBe(EXIT_TOOL_ERROR);
+    expect(fetchImpl).toHaveBeenCalledTimes(7);
+    expect(context.errors.some((l) => l.startsWith('Could not reach'))).toBe(true);
+  });
+
   it('gives up after --timeout as a tool error, and reports a refused start as one', async () => {
     const waiting = vi.fn().mockImplementation(async () => jsonResponse(comparison('running')));
     expect(await runCli(options({ wait: true, timeoutSeconds: 3 }), io(waiting))).toBe(
