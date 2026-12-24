@@ -25,8 +25,10 @@ import {
   CreateKnownDifferenceSchema,
   MAX_KNOWN_DIFFERENCES_PER_REVIEW,
   ReviewComparisonResultSchema,
+  type ComparisonBaselineReuse,
   type ComparisonDifference,
 } from '@shared/comparison';
+import { baselineReuseOf, loadBaselineReuse } from '../../execution/comparison-baseline';
 import { asyncRouter } from '../../platform/middleware/async-router';
 import { withTenantTransaction, type TenantTx } from '../../platform/middleware/tenancy';
 import logger from '../../platform/logger';
@@ -82,7 +84,11 @@ const resultsQuery = z.object({
 });
 
 /** The comparison as the client sees it; the idempotency key is the caller's, not shown. */
-function view(row: ComparisonRun, planName?: string | null) {
+function view(
+  row: ComparisonRun,
+  planName?: string | null,
+  reuse?: ComparisonBaselineReuse | null,
+) {
   return {
     id: row.id,
     planId: row.testPlanId,
@@ -98,6 +104,8 @@ function view(row: ComparisonRun, planName?: string | null) {
       environmentName: row.baselineEnvironmentName,
       url: row.baselineUrl,
       executionId: row.baselineExecutionId,
+      // Only for a reused baseline run (TD-047): the default comparison reads as it always did.
+      ...(reuse ?? {}),
     },
     candidate: {
       environmentId: row.candidateEnvironmentId,
@@ -275,7 +283,7 @@ router.get('/api/comparisons', comparisonsLimit, requireRole('viewer'), async (r
   if (query.planId) conditions.push(eq(comparisonRuns.testPlanId, query.planId));
   if (query.status) conditions.push(eq(comparisonRuns.status, query.status));
   const where = conditions.length ? and(...conditions) : undefined;
-  const { rows, total } = await withTenantTransaction(async (tx) => {
+  const { rows, total, reuse } = await withTenantTransaction(async (tx) => {
     const found = await tx
       .select({ comparison: comparisonRuns, planName: testPlans.name })
       .from(comparisonRuns)
@@ -285,10 +293,14 @@ router.get('/api/comparisons', comparisonsLimit, requireRole('viewer'), async (r
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize);
     const [{ value }] = await tx.select({ value: count() }).from(comparisonRuns).where(where);
-    return { rows: found, total: value };
+    const reuse = await loadBaselineReuse(
+      tx,
+      found.map((r) => r.comparison),
+    );
+    return { rows: found, total: value, reuse };
   });
   res.json({
-    rows: rows.map((r) => view(r.comparison, r.planName)),
+    rows: rows.map((r) => view(r.comparison, r.planName, reuse.get(r.comparison.id))),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -316,7 +328,14 @@ router.get('/api/comparisons/:id', comparisonsLimit, requireRole('viewer'), asyn
     return execution ? publicExecution(execution) : null;
   };
   res.json({
-    ...view(found.comparison, found.planName),
+    ...view(
+      found.comparison,
+      found.planName,
+      baselineReuseOf(
+        found.comparison,
+        found.runs.find((r) => r.id === found.comparison.baselineExecutionId),
+      ),
+    ),
     baselineRun: run(found.comparison.baselineExecutionId),
     candidateRun: run(found.comparison.candidateExecutionId),
   });
@@ -512,7 +531,16 @@ router.post(
           status: result.status,
         });
       case 'cancelled':
-        return res.json({ status: 'cancelled', comparison: view(result.comparison) });
+        return res.json({
+          status: 'cancelled',
+          comparison: view(
+            result.comparison,
+            undefined,
+            (await withTenantTransaction((tx) => loadBaselineReuse(tx, [result.comparison]))).get(
+              result.comparison.id,
+            ),
+          ),
+        });
     }
   },
 );

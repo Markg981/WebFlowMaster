@@ -13,7 +13,8 @@ import {
   type ComparisonRun,
   type TestPlanExecution,
 } from '@shared/schema';
-import { CreateComparisonSchema } from '@shared/comparison';
+import { CreateComparisonSchema, type ComparisonBaselineReuse } from '@shared/comparison';
+import { loadBaselineReuse } from '../../execution/comparison-baseline';
 import { ComparisonError } from '../../execution/comparison-orchestrator';
 import { comparisonOrchestrator } from '../../integrations/comparisons';
 import {
@@ -332,7 +333,11 @@ router.get('/api/v1/runs/:runId/export/:format', requireScope('runs:read'), asyn
 });
 
 /** A comparison as the API describes it: written out, like a run. */
-function toComparison(row: ComparisonRun, planName: string | null) {
+function toComparison(
+  row: ComparisonRun,
+  planName: string | null,
+  reuse?: ComparisonBaselineReuse | null,
+) {
   return {
     id: row.id,
     planId: row.testPlanId,
@@ -349,6 +354,8 @@ function toComparison(row: ComparisonRun, planName: string | null) {
       environmentName: row.baselineEnvironmentName,
       url: row.baselineUrl,
       runId: row.baselineExecutionId,
+      // Only for a reused baseline run (TD-047): when it ended, and the comparison it first ran for.
+      ...(reuse ?? {}),
     },
     candidate: {
       environmentId: row.candidateEnvironmentId,
@@ -424,7 +431,15 @@ router.post(
       res
         .status(202)
         .location(`/api/v1/comparisons/${comparison.id}`)
-        .json(toComparison(comparison, null));
+        .json(
+          toComparison(
+            comparison,
+            null,
+            (await withTenantTransaction((tx) => loadBaselineReuse(tx, [comparison]))).get(
+              comparison.id,
+            ),
+          ),
+        );
     } catch (error: unknown) {
       if (error instanceof ComparisonError)
         return apiError(res, error.status, error.code, error.message);
@@ -456,14 +471,18 @@ router.get(
   comparisonReadLimit,
   requireScope('runs:read'),
   async (req, res) => {
-    const [row] = await withTenantTransaction((tx) =>
-      tx
+    const { row, reuse } = await withTenantTransaction(async (tx) => {
+      const [found] = await tx
         .select({ comparison: comparisonRuns, planName: testPlans.name })
         .from(comparisonRuns)
         .leftJoin(testPlans, eq(testPlans.id, comparisonRuns.testPlanId))
         .where(eq(comparisonRuns.id, req.params.comparisonId))
-        .limit(1),
-    );
+        .limit(1);
+      return {
+        row: found,
+        reuse: found ? await loadBaselineReuse(tx, [found.comparison]) : null,
+      };
+    });
     if (!row)
       return apiError(
         res,
@@ -471,7 +490,7 @@ router.get(
         'comparison_not_found',
         'There is no such comparison in this organization.',
       );
-    res.json(toComparison(row.comparison, row.planName));
+    res.json(toComparison(row.comparison, row.planName, reuse?.get(row.comparison.id)));
   },
 );
 

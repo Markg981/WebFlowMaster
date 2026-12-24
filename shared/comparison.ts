@@ -341,6 +341,15 @@ export const CreateComparisonSchema = z
     candidateDelaySeconds: z.number().int().min(0).max(MAX_CANDIDATE_DELAY_SECONDS).optional(),
     name: z.string().trim().max(200).optional(),
     policy: ComparisonPolicySchema.optional(),
+    /**
+     * An ended run that was the baseline side of an earlier comparison, taken as this comparison's
+     * baseline instead of running the reference side again (TD-047). Sequential mode only.
+     */
+    baselineRunId: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine((body) => !body.baselineRunId || body.mode !== 'parallel', {
+    message: 'A reused baseline run has already ended: it needs the sequential mode.',
+    path: ['baselineRunId'],
   })
   .refine((body) => body.mode !== 'parallel' || !body.candidateDelaySeconds, {
     message: 'A delay before the candidate needs the sequential mode.',
@@ -387,6 +396,17 @@ export function comparisonSidesDiffer(body: {
   return baselineEnvironment !== candidateEnvironment;
 }
 export type CreateComparisonInput = z.infer<typeof CreateComparisonSchema>;
+
+/**
+ * How a comparison names its baseline run wherever it is shown (API, CLI, reports): `reused` is
+ * true when the run was first the baseline of another comparison, and then says when it ended and
+ * which comparison it first ran for (TD-047).
+ */
+export interface ComparisonBaselineReuse {
+  reused: boolean;
+  endedAt: string | null;
+  fromComparisonId: string | null;
+}
 
 /** How far a known difference reaches: the one test, its project, or the whole organization. */
 export const KNOWN_DIFFERENCE_SCOPES = ['test', 'project', 'organization'] as const;

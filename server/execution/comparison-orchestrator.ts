@@ -18,11 +18,17 @@ import {
   type CreateComparisonInput,
   type ExecutionComparisonRef,
 } from '@shared/comparison';
+import { normalizeComparisonUrl } from '@shared/comparison';
+import type { ExecutionProvenance } from '@shared/execution-provenance';
 import { comparisonSideLabel, comparisonTargetFor } from '@shared/comparison-target';
 import logger from '../platform/logger';
 import { withTenantTransaction, type TenantTx } from '../platform/middleware/tenancy';
 import { executionOrchestrator } from './execution-orchestrator';
 import { isTerminalExecutionStatus, requestCancellation } from './execution-state';
+import { readExecutionSnapshot } from './execution-snapshot';
+import { reproducibilitySummary } from './execution-provenance';
+import { currentPlanProvenance, staleBaselineReason } from './plan-freshness';
+import { baselineReuseOf } from './comparison-baseline';
 import {
   reclaimStaleComparison,
   transitionComparison,
@@ -42,7 +48,16 @@ import {
  */
 
 export type ComparisonFailureCode =
-  'plan_not_found' | 'requester_not_in_organization' | 'environment_not_found';
+  | 'plan_not_found'
+  | 'requester_not_in_organization'
+  | 'environment_not_found'
+  // A baseline run named by the request (TD-047) that the comparison cannot start from.
+  | 'baseline_run_not_found'
+  | 'baseline_run_not_ended'
+  | 'baseline_run_not_a_baseline'
+  | 'baseline_run_other_side'
+  | 'replay_unavailable'
+  | 'baseline_stale';
 
 /** Why a comparison could not be created, with the HTTP status that says so. */
 export class ComparisonError extends Error {
@@ -79,6 +94,15 @@ export interface ComparisonOrchestratorOptions {
    * (server/integrations/comparisons.ts) passes the real notifications.
    */
   notify?: (comparison: ComparisonRun) => Promise<void>;
+  /**
+   * What the plan would freeze today, to tell a reused baseline run (`baselineRunId`) from stale
+   * tests. Tests pass their own.
+   */
+  currentInputs?: (
+    tx: TenantTx,
+    organizationId: number,
+    planId: string,
+  ) => Promise<ExecutionProvenance | null>;
 }
 
 export interface CreateComparisonRequest {
@@ -138,7 +162,88 @@ export function createComparisonOrchestrator({
   engine,
   comparingLeaseMs = 10 * 60_000,
   notify = async () => {},
+  currentInputs = currentPlanProvenance,
 }: ComparisonOrchestratorOptions) {
+  /**
+   * Whether the baseline run was first the baseline of another comparison: this comparison did not
+   * start it and must never stop it (TD-047).
+   */
+  async function baselineIsReused(comparison: ComparisonRun): Promise<boolean> {
+    if (!comparison.baselineExecutionId) return false;
+    return !!baselineReuseOf(comparison, await readExecution(comparison.baselineExecutionId));
+  }
+
+  /**
+   * The run `baselineRunId` names, when this comparison may start from it; otherwise the refusal.
+   * Nothing is started or written here.
+   */
+  async function checkReusableBaseline(
+    tx: TenantTx,
+    organizationId: number,
+    planId: string,
+    input: CreateComparisonInput,
+  ): Promise<TestPlanExecution> {
+    const [run] = await tx
+      .select()
+      .from(testPlanExecutions)
+      .where(eq(testPlanExecutions.id, input.baselineRunId!))
+      .limit(1);
+    if (!run || run.testPlanId !== planId)
+      throw new ComparisonError(
+        'baseline_run_not_found',
+        'The baseline run was not found among the runs of this plan.',
+        404,
+      );
+    if (!BASELINE_DONE.has(run.status))
+      throw new ComparisonError(
+        'baseline_run_not_ended',
+        `The baseline run is ${run.status}: only a run that ended complete, failed or timed out can be reused.`,
+        409,
+      );
+    const snapshot = readExecutionSnapshot(run.configurationSnapshot);
+    const ref = snapshot?.comparison;
+    if (!snapshot || !ref || ref.role !== 'baseline')
+      throw new ComparisonError(
+        'baseline_run_not_a_baseline',
+        'The run was not the baseline side of a comparison: a plain run is not captured the way a side of a comparison is.',
+        409,
+      );
+    const otherSide = (what: string) =>
+      new ComparisonError(
+        'baseline_run_other_side',
+        `The baseline run ran against another ${what} than this request names.`,
+        409,
+      );
+    if ((snapshot.environmentId ?? null) !== (input.baselineEnvironmentId ?? null))
+      throw otherSide('baseline environment');
+    const wanted = comparisonTargetFor('baseline', input)?.url ?? null;
+    if ((ref.target?.url ?? null) !== wanted) throw otherSide('baseline address');
+    const recorded = input.recordedUrl ? normalizeComparisonUrl(input.recordedUrl) : null;
+    const [first] = await tx
+      .select({ recordedUrl: comparisonRuns.recordedUrl })
+      .from(comparisonRuns)
+      .where(eq(comparisonRuns.id, ref.id))
+      .limit(1);
+    if (first) {
+      const had = first.recordedUrl ? normalizeComparisonUrl(first.recordedUrl) : null;
+      if (had !== recorded) throw otherSide('recorded address');
+    } else if (recorded && !(ref.target?.rewriteFrom ?? []).includes(recorded)) {
+      throw otherSide('recorded address');
+    }
+    const summary = reproducibilitySummary(run.configurationSnapshot);
+    if (!summary.available)
+      throw new ComparisonError(
+        'replay_unavailable',
+        summary.reason ?? 'The run cannot be replayed.',
+        409,
+      );
+    const current = await currentInputs(tx, organizationId, planId);
+    const stale =
+      current && summary.provenance ? staleBaselineReason(summary.provenance, current) : null;
+    if (stale) throw new ComparisonError('baseline_stale', stale, 409);
+    return run;
+  }
+
   /** After the transaction that ended it, so a notification never describes a rolled-back end. */
   async function announce(ended: ComparisonRun | null): Promise<ComparisonRun | null> {
     if (!ended) return null;
@@ -217,6 +322,16 @@ export function createComparisonOrchestrator({
   }
 
   async function startBaseline(comparison: ComparisonRun, rethrowRefusal: boolean) {
+    // A reused baseline run (TD-047) was recorded when the comparison was created: nothing is
+    // enqueued, the comparison only starts from it.
+    if (comparison.baselineExecutionId) {
+      const moved = await withTenantTransaction((tx) =>
+        transitionComparison(tx, comparison.id, 'running', {
+          baselineExecutionId: comparison.baselineExecutionId,
+        }),
+      );
+      return moved ?? read(comparison.id);
+    }
     // A side that names its address runs without an environment; one that named only an
     // environment, now deleted, has nothing left to run against.
     if (comparison.baselineEnvironmentId == null && !comparison.baselineUrl)
@@ -380,8 +495,10 @@ export function createComparisonOrchestrator({
     switch (comparison.status) {
       case 'queued': {
         const started = await startBaseline(comparison, rethrowRefusal);
-        // In parallel mode the candidate starts right behind the baseline.
-        return started?.status === 'running' && started.mode === 'parallel'
+        // In parallel mode the candidate starts right behind the baseline; behind a reused
+        // baseline, which has already ended, nothing else would start it.
+        return started?.status === 'running' &&
+          (started.mode === 'parallel' || !!comparison.baselineExecutionId)
           ? advanceRunning(started)
           : started;
       }
@@ -456,6 +573,9 @@ export function createComparisonOrchestrator({
             .limit(1);
           if (existing) return { comparison: existing, created: false };
         }
+        const reused = input.baselineRunId
+          ? await checkReusableBaseline(tx, plan.organizationId, plan.id, input)
+          : null;
         const environmentName = async (
           environmentId: number | null | undefined,
           url?: string | null,
@@ -494,7 +614,10 @@ export function createComparisonOrchestrator({
             candidateUrl: input.candidateUrl ?? null,
             recordedUrl: input.recordedUrl ?? null,
             mode: input.mode,
-            candidateDelaySeconds: input.candidateDelaySeconds ?? 0,
+            // A reused baseline run is recorded now and never enqueued; it ended long ago, so
+            // there is nothing for the candidate to wait for.
+            baselineExecutionId: reused?.id ?? null,
+            candidateDelaySeconds: reused ? 0 : (input.candidateDelaySeconds ?? 0),
             policy: ComparisonPolicySchema.parse(input.policy ?? {}),
             status: 'queued',
             idempotencyKey: key,
@@ -557,8 +680,10 @@ export function createComparisonOrchestrator({
         : { outcome: 'not_found' as const };
     });
     if (result.outcome === 'cancelled') {
+      // A reused baseline run belongs to the comparison it first ran for: it is never stopped here.
+      const reused = await baselineIsReused(result.comparison);
       for (const runId of [
-        result.comparison.baselineExecutionId,
+        reused ? null : result.comparison.baselineExecutionId,
         result.comparison.candidateExecutionId,
       ]) {
         if (runId) await stopRun(runId, reason);

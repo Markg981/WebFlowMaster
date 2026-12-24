@@ -115,6 +115,20 @@ describe('parsing wfm compare', () => {
     });
   });
 
+  it('reads --baseline-run (TD-047)', () => {
+    expect(parsed([...base, '--baseline-run', 'run-9'])).toMatchObject({
+      baselineRunId: 'run-9',
+    });
+  });
+
+  it('refuses --baseline-run with --mode parallel or without a run id', () => {
+    for (const argv of [
+      [...base, '--mode', 'parallel', '--baseline-run', 'run-9'],
+      [...base, '--baseline-run', ' '],
+    ])
+      expect(parsed(argv), argv.join(' ')).toHaveProperty('error');
+  });
+
   it('refuses what it cannot carry out', () => {
     for (const argv of [
       [...base, '--candidate-delay', '-5'],
@@ -277,6 +291,16 @@ describe('running wfm compare', () => {
       baselineEnvironmentId: 1,
       baselineUrl: 'https://old.test',
       candidateUrl: 'https://new.test',
+    });
+  });
+
+  it('sends --baseline-run as baselineRunId in the body (TD-047)', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(comparison('running'), 202));
+    await runCli(options({ baselineRunId: ' run-9 ' }), io(fetchImpl));
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
+      baselineEnvironmentId: 1,
+      candidateEnvironmentId: 2,
+      baselineRunId: 'run-9',
     });
   });
 

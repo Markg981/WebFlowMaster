@@ -64,6 +64,20 @@ const comparisonSide = {
       description: 'The address this side ran against, when the comparison names one.',
     },
     runId: { type: ['string', 'null'], description: 'Null until the run is queued.' },
+    reused: {
+      type: 'boolean',
+      description:
+        'Only on a baseline that is a run reused from an earlier comparison (`baselineRunId`): true.',
+    },
+    endedAt: {
+      type: ['string', 'null'],
+      format: 'date-time',
+      description: 'A reused baseline only: when that run ended.',
+    },
+    fromComparisonId: {
+      type: 'string',
+      description: 'A reused baseline only: the comparison the run first ran for.',
+    },
   },
 };
 
@@ -546,6 +560,12 @@ export const openApiDocument = {
                     default: 0,
                     description:
                       'Sequential mode only: seconds the candidate waits after the baseline has ended, for a system that keeps working after a run.',
+                  },
+                  baselineRunId: {
+                    type: 'string',
+                    maxLength: 100,
+                    description:
+                      'An ended run that was the baseline side of an earlier comparison of this plan, taken as the baseline instead of running the reference side again. Sequential mode only. Refused (404 baseline_run_not_found; 409 baseline_run_not_ended, baseline_run_not_a_baseline, baseline_run_other_side, replay_unavailable, baseline_stale) when it cannot be reused. The comparison names it as `baseline.reused`, with `baseline.endedAt` and `baseline.fromComparisonId`.',
                   },
                   name: { type: 'string', maxLength: 200 },
                   policy: {

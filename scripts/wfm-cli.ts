@@ -71,6 +71,8 @@ export interface CliOptions {
   compareMode?: 'sequential' | 'parallel';
   /** `wfm compare`: seconds the candidate waits after the baseline ended (sequential). */
   candidateDelaySeconds?: number;
+  /** `wfm compare`: an ended run to take as the baseline instead of running the reference side again. */
+  baselineRunId?: string;
   /** `wfm compare`: a JSON file with the comparison policy (tolerances and switches). */
   policyPath?: string;
   comparisonName?: string;
@@ -113,7 +115,8 @@ Usage:
   wfm compare --plan <planId> [--baseline <environmentId>] [--candidate <environmentId>]
               [--baseline-url <url>] [--candidate-url <url>] [--recorded-url <url>]
               [--wait] [--fail-on different,outcome_mismatch] [--mode sequential|parallel]
-              [--candidate-delay <seconds>] [--policy <file>] [--name <name>]
+              [--candidate-delay <seconds>] [--baseline-run <runId>] [--policy <file>]
+              [--name <name>]
               [--html <file>] [--pdf <file>]
   wfm tests export [--project <id|none>] [--format yaml|json|gherkin] [--out <file>]
   wfm tests import <file> [--project <id>] [--dry-run]
@@ -164,6 +167,8 @@ Options:
   --mode <mode>          compare: sequential (default) or parallel
   --candidate-delay <s>  compare: seconds the candidate waits after the baseline has ended, for a
                          system that keeps working after a run (sequential only, up to 7200)
+  --baseline-run <id>    compare: take this ended baseline run of an earlier comparison as the
+                         baseline instead of running the reference side again (sequential only)
   --policy <file>        compare: a JSON file with the comparison policy, such as
                          {"performance":{"mode":"off"}}; what it leaves out keeps its default
   --name <name>          compare: a name for the comparison, such as the migration
@@ -327,6 +332,9 @@ export function parseArgs(
         break;
       case '--candidate-delay':
         options.candidateDelaySeconds = Number(value());
+        break;
+      case '--baseline-run':
+        options.baselineRunId = value();
         break;
       case '--policy':
         options.policyPath = value();
@@ -528,6 +536,11 @@ function compareOptions(options: CliOptions, positional: string[]): CliOptions |
       return { error: '--candidate-delay takes whole seconds, from 0 to 7200.' };
     if (delay > 0 && options.compareMode === 'parallel')
       return { error: '--candidate-delay needs the sequential mode.' };
+  }
+  if (options.baselineRunId !== undefined) {
+    if (!options.baselineRunId.trim()) return { error: '--baseline-run needs a run id.' };
+    if (options.compareMode === 'parallel')
+      return { error: '--baseline-run needs the sequential mode.' };
   }
   if (options.policyPath !== undefined && !options.policyPath.trim())
     return { error: '--policy needs a file.' };
@@ -965,6 +978,7 @@ async function runCompare(options: CliOptions, io: CliIo, call: Call): Promise<n
       ...(options.candidateDelaySeconds
         ? { candidateDelaySeconds: options.candidateDelaySeconds }
         : {}),
+      ...(options.baselineRunId ? { baselineRunId: options.baselineRunId.trim() } : {}),
       ...(policy ? { policy } : {}),
       ...(options.comparisonName ? { name: options.comparisonName } : {}),
     }),
