@@ -404,6 +404,88 @@ describe('a screenshot of the page once it has settled', () => {
   });
 });
 
+describe('a settled screenshot of a page with a clock in it (TD-048)', () => {
+  // 10x10 white pictures; `clock` paints the pixel at (x, y) so two frames differ there only.
+  const frame = (width: number, height: number, dots: [number, number][] = []) => {
+    const image = new PNG({ width, height });
+    image.data.fill(255);
+    for (const [x, y] of dots) {
+      const at = (y * width + x) * 4;
+      image.data[at] = 0;
+      image.data[at + 1] = 0;
+      image.data[at + 2] = 0;
+    }
+    return PNG.sync.write(image);
+  };
+  const pageShowing = (frames: Buffer[]) => {
+    let index = 0;
+    const shots: Buffer[] = [];
+    return {
+      shots,
+      page: {
+        waitForLoadState: async () => {},
+        evaluate: async () => true as any,
+        screenshot: async () => {
+          const shot = frames[Math.min(index++, frames.length - 1)];
+          shots.push(shot);
+          return shot;
+        },
+      },
+    };
+  };
+  const clock = { x: 0, y: 0, width: 5, height: 2 };
+  // A second hand: every picture differs from the one before, inside the clock's region.
+  const ticking = (count = 30) =>
+    Array.from({ length: count }, (_, i) => frame(10, 10, [[i % 5, i % 2]]));
+  const options = { maxAttempts: 8, intervalMs: 1, stableFor: 3 };
+
+  it('returns after stableFor pictures when they differ only inside an ignored region', async () => {
+    const { page, shots } = pageShowing(ticking());
+    await stableScreenshot(page, { ...options, ignoreRegions: [clock] });
+    expect(shots).toHaveLength(3);
+  });
+
+  it('without the region it takes pictures up to maxAttempts', async () => {
+    const { page, shots } = pageShowing(ticking());
+    await stableScreenshot(page, options);
+    expect(shots).toHaveLength(8);
+  });
+
+  it('keeps waiting when the page also changes outside the region', async () => {
+    const frames = ticking().map((_, i) =>
+      frame(10, 10, [
+        [i % 5, 0],
+        [9, 9 - (i % 3)],
+      ]),
+    );
+    const { page, shots } = pageShowing(frames);
+    await stableScreenshot(page, { ...options, ignoreRegions: [clock] });
+    expect(shots).toHaveLength(8);
+  });
+
+  it('returns the whole picture, the clock included', async () => {
+    const frames = ticking();
+    const { page } = pageShowing(frames);
+    const shot = await stableScreenshot(page, { ...options, ignoreRegions: [clock] });
+    expect(shot.equals(frames[2])).toBe(true);
+  });
+
+  it('does not take pictures of different sizes for equal', async () => {
+    const frames = Array.from({ length: 30 }, (_, i) => frame(10 + (i % 2), 10));
+    const { page, shots } = pageShowing(frames);
+    await stableScreenshot(page, { ...options, ignoreRegions: [clock] });
+    expect(shots).toHaveLength(8);
+  });
+
+  it('with no regions, or an empty list, compares bytes as before', async () => {
+    for (const ignoreRegions of [undefined, []]) {
+      const { page, shots } = pageShowing(ticking());
+      await stableScreenshot(page, { ...options, ignoreRegions });
+      expect(shots).toHaveLength(8);
+    }
+  });
+});
+
 describe('the count of requests a page has in flight', () => {
   const fakeContext = () => {
     const listeners: Record<string, ((r: unknown) => void)[]> = {};

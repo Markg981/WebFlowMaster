@@ -485,6 +485,8 @@ export interface ExecutionComparisonRef {
   role: ComparisonRole;
   /** The address this side runs against, when the comparison names one (shared/comparison-target.ts). */
   target?: ComparisonTarget;
+  /** The policy's `visual.ignoreRegions`, for the wait that settles a step's picture (TD-048). */
+  ignoreRegions?: { x: number; y: number; width: number; height: number }[];
 }
 
 /**
@@ -504,6 +506,17 @@ export interface ComparisonTarget {
 export const ExecutionComparisonRefSchema = z.object({
   id: z.string().min(1),
   role: z.enum(COMPARISON_ROLES),
+  ignoreRegions: z
+    .array(
+      z.object({
+        x: z.number().int().min(0),
+        y: z.number().int().min(0),
+        width: z.number().int().min(1),
+        height: z.number().int().min(1),
+      }),
+    )
+    .max(20)
+    .optional(),
   target: z
     .object({
       url: z.string().min(1),

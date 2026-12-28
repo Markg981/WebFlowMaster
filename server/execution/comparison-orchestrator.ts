@@ -11,6 +11,7 @@ import {
 } from '@shared/schema';
 import {
   ComparisonPolicySchema,
+  comparisonPolicyOf,
   isTerminalComparisonStatus,
   type ComparisonSummary,
   type ComparisonVerdict,
@@ -318,7 +319,13 @@ export function createComparisonOrchestrator({
   /** The ref a side's run carries: which comparison, which side, and where it runs. */
   function comparisonRef(comparison: ComparisonRun, role: ComparisonRole): ExecutionComparisonRef {
     const target = comparisonTargetFor(role, comparison);
-    return { id: comparison.id, role, ...(target ? { target } : {}) };
+    const ignoreRegions = comparisonPolicyOf(comparison.policy).visual.ignoreRegions;
+    return {
+      id: comparison.id,
+      role,
+      ...(target ? { target } : {}),
+      ...(ignoreRegions.length ? { ignoreRegions } : {}),
+    };
   }
 
   async function startBaseline(comparison: ComparisonRun, rethrowRefusal: boolean) {

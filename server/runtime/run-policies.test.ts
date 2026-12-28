@@ -83,6 +83,23 @@ describe('runPoliciesFrom', () => {
     expect(runPoliciesFrom(snapshot).step.settledScreenshots).toBe(false);
   });
 
+  it('hands the comparison policy ignore regions to the wait, only in a comparison (TD-048)', () => {
+    const snapshot = buildExecutionSnapshot({ id: 'p', name: 'Plan' } as TestPlan, []);
+    const regions = [{ x: 1, y: 2, width: 30, height: 4 }];
+    const side = asComparisonRun(snapshot, {
+      id: 'c',
+      role: 'baseline',
+      ignoreRegions: regions,
+    } as ExecutionComparisonRef);
+    expect(runPoliciesFrom(side).step.settleIgnoreRegions).toEqual(regions);
+    const bare = asComparisonRun(snapshot, {
+      id: 'c',
+      role: 'candidate',
+    } as ExecutionComparisonRef);
+    expect(runPoliciesFrom(bare).step.settleIgnoreRegions).toBeUndefined();
+    expect(runPoliciesFrom(snapshot).step.settleIgnoreRegions).toBeUndefined();
+  });
+
   it('names the settings it has nothing to apply to, only when somebody changed them', () => {
     expect(
       policiesFor({

@@ -461,7 +461,11 @@ export class TestRunner {
       ): Promise<Buffer | undefined> => {
         if (!settled || !passed) return evidenceScreenshot(target, onMissing);
         try {
-          return await stableScreenshot(target, { ...COMPARISON_SETTLE, pendingRequests });
+          return await stableScreenshot(target, {
+            ...COMPARISON_SETTLE,
+            pendingRequests,
+            ignoreRegions: options?.runtime?.settleIgnoreRegions,
+          });
         } catch {
           return evidenceScreenshot(target, onMissing);
         }

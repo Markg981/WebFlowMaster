@@ -31,6 +31,11 @@ export interface StepRuntime {
    * the other, so the comparison reported two different moments as a visual difference.
    */
   settledScreenshots: boolean;
+  /**
+   * The comparison policy's `visual.ignoreRegions`, handed to the wait so a clock in the page
+   * does not keep it from settling (TD-048). Absent outside a comparison or when none are named.
+   */
+  settleIgnoreRegions?: { x: number; y: number; width: number; height: number }[];
 }
 
 export interface RunPolicies {
@@ -116,6 +121,9 @@ export function runPoliciesFrom(snapshot: ExecutionSnapshot): RunPolicies {
       screenshots: screenshotPolicy(snapshot.captureScreenshots),
       retryFailedStep: policies.onMajorStepFailure === 'retry_step',
       settledScreenshots: snapshot.comparison != null,
+      ...(snapshot.comparison?.ignoreRegions?.length
+        ? { settleIgnoreRegions: snapshot.comparison.ignoreRegions }
+        : {}),
     },
     testReruns: rerunsFor(snapshot.rerunPolicy),
     onPreconditionFailure: preconditionPolicy(policies.onTestCasePreRequisiteFailure),

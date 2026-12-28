@@ -129,6 +129,10 @@ export function asComparisonRun(
     comparison: {
       id: comparison.id,
       role: comparison.role,
+      // The parts of the picture the settle wait does not count (TD-048).
+      ...(comparison.ignoreRegions?.length
+        ? { ignoreRegions: comparison.ignoreRegions.map((r) => ({ ...r })) }
+        : {}),
       // Where this side runs, when the comparison names addresses (shared/comparison-target.ts).
       ...(comparison.target
         ? {

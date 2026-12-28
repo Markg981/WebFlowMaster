@@ -169,6 +169,14 @@ export interface StableScreenshotOptions {
   pendingRequests?: () => number;
   /** Longest wait for `pendingRequests` to reach zero before each look. */
   requestsTimeoutMs?: number;
+  /**
+   * Parts of the picture that do not count (a clock, a title naming the build): two pictures are
+   * equal when their pixels outside these regions are equal. The same regions, clipped the same
+   * way, as the comparison of the two sides (`withRegionsOf`). Bytes are compared first; pixels
+   * are decoded only when the bytes differ. Absent or empty: byte comparison, as always. The
+   * picture returned is the whole page.
+   */
+  ignoreRegions?: readonly IgnoreRegion[];
 }
 
 /** Resource types that make a page change once they answer; long-lived streams are left out. */
@@ -223,6 +231,20 @@ export const COMPARISON_SETTLE = {
   requestsTimeoutMs: 45_000,
 } satisfies StableScreenshotOptions;
 
+/** Whether two pictures look the same: equal bytes, or equal pixels outside the ignored regions. */
+function sameLook(a: Buffer, b: Buffer, ignore: readonly IgnoreRegion[] | undefined): boolean {
+  if (Buffer.from(a).equals(Buffer.from(b))) return true;
+  if (!ignore?.length) return false;
+  try {
+    const left = PNG.sync.read(Buffer.from(a));
+    const right = PNG.sync.read(Buffer.from(b));
+    if (left.width !== right.width || left.height !== right.height) return false;
+    return withRegionsOf(left, right, ignore).equals(left.data);
+  } catch {
+    return false;
+  }
+}
+
 export async function stableScreenshot(
   page: ScreenshotPage,
   options: number | StableScreenshotOptions = 5,
@@ -270,7 +292,7 @@ export async function stableScreenshot(
       await requestsDrained();
     }
     const current = await take();
-    if (Buffer.from(current).equals(Buffer.from(previous))) {
+    if (sameLook(previous, current, opts.ignoreRegions)) {
       identical += 1;
       if (identical >= stableFor) return current;
     } else {
