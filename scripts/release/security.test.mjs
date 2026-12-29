@@ -13,7 +13,7 @@ function atLeastSameMajor(actual, minimum) {
 test('root lock resolves corrected mail, proxy and source-map dependencies', () => {
   const lock = json('package-lock.json').packages;
   for (const [name, minimum] of [
-    ['nodemailer', '10.0.15'],
+    ['nodemailer', '11.0.0'],
     ['proxy-addr', '2.0.8'],
     ['source-map-js', '1.2.2'],
     ['undici', '6.29.0'],
