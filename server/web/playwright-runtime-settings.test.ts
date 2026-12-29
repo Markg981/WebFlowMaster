@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PNG } from 'pngjs';
 import type { Test } from '@shared/schema';
 import type { StepRuntime } from '../runtime/run-policies';
 
@@ -216,6 +217,25 @@ describe('screenshots', () => {
     );
     expect(settledShots.length).toBe(mocks.screenshot.mock.calls.length);
     expect(settledShots.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('settles on pictures that differ only inside the comparison ignore regions (TD-048)', async () => {
+    let n = 0;
+    mocks.screenshot.mockImplementation(async () => {
+      const image = new PNG({ width: 10, height: 10 });
+      image.data.fill(255);
+      image.data[(n++ % 5) * 4] = 0; // a dot moving along row 0
+      return PNG.sync.write(image);
+    });
+    await run({
+      runtime: runtime({
+        screenshots: 'always',
+        settledScreenshots: true,
+        settleIgnoreRegions: [{ x: 0, y: 0, width: 10, height: 1 }],
+      }),
+    });
+    // three pictures per passed step (two steps), not COMPARISON_SETTLE.maxAttempts (20) each
+    expect(mocks.screenshot.mock.calls.length).toBeLessThanOrEqual(8);
   });
 
   it('keeps the instant of failure for a failed step, comparison or not', async () => {
