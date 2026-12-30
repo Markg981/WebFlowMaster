@@ -328,6 +328,38 @@ describe('the highlight', () => {
   });
 });
 
+describe('the highlight keeps the inline style the page writes during the action', () => {
+  it('keeps a font-weight set by the click handler, with no outline or background left', async () => {
+    await page.evaluate(() => {
+      const el = document.getElementById('first')!;
+      el.addEventListener('click', () => {
+        el.style.fontWeight = 'bold';
+      });
+    });
+    await new PlaywrightReporter(page).click('#first');
+    const el = page.locator('#first');
+    expect(await el.evaluate((e) => (e as HTMLElement).style.fontWeight)).toBe('bold');
+    const style = (await el.getAttribute('style')) ?? '';
+    expect(style).not.toContain('outline');
+    expect(style).not.toContain('background');
+  });
+
+  it('keeps a background-color the handler sets, and the color the element had', async () => {
+    await page.evaluate(() => {
+      const el = document.getElementById('second')!;
+      el.addEventListener('click', () => {
+        el.style.backgroundColor = 'green';
+      });
+    });
+    await new PlaywrightReporter(page).click('#second');
+    const el = page.locator('#second');
+    expect(await el.evaluate((e) => (e as HTMLElement).style.backgroundColor)).toBe('green');
+    const style = (await el.getAttribute('style')) ?? '';
+    expect(style).toContain('color: blue');
+    expect(style).not.toContain('outline');
+  });
+});
+
 describe('the highlight takes no layout space', () => {
   it('sets an outline, no border, and the box keeps its size while the action runs', async () => {
     await page.evaluate(() => {
