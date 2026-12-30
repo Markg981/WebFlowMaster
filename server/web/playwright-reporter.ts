@@ -209,17 +209,37 @@ export class PlaywrightReporter {
       if (!handle) return nothing;
       const previous = await handle.evaluate((el) => {
         const style = el.getAttribute('style');
+        const props = ['outline', 'outline-offset', 'background-color'];
+        const was = props.map((p) => el.style.getPropertyValue(p));
         // An outline takes no layout space: a border grew a mat-select from 36 to 40 px and its overlay opened 4 px away.
         el.style.outline = '2px solid red';
         el.style.outlineOffset = '-2px';
         el.style.backgroundColor = 'rgba(255,0,0,0.1)';
-        return style;
+        const before: Record<string, { was: string; written: string }> = {};
+        props.forEach((p, i) => {
+          before[p] = { was: was[i], written: el.style.getPropertyValue(p) };
+        });
+        return { style, written: el.getAttribute('style'), before };
       });
       return async () => {
         const restoring = handle
-          .evaluate((el, style: string | null) => {
-            if (style === null) el.removeAttribute('style');
-            else el.setAttribute('style', style);
+          .evaluate((el, saved) => {
+            // Untouched by the page: the exact attribute as it was.
+            if (el.getAttribute('style') === saved.written) {
+              if (saved.style === null) el.removeAttribute('style');
+              else el.setAttribute('style', saved.style);
+              return;
+            }
+            // The page wrote its own inline style during the action (a font-weight, a background):
+            // undo only the highlight's properties, and only where they still hold what it wrote.
+            for (const prop of Object.keys(saved.before)) {
+              if (el.style.getPropertyValue(prop) !== saved.before[prop].written) continue;
+              const was = saved.before[prop].was;
+              if (was) el.style.setProperty(prop, was);
+              else el.style.removeProperty(prop);
+            }
+            if (saved.style === null && !(el.getAttribute('style') ?? '').trim())
+              el.removeAttribute('style');
           }, previous)
           .catch(() => {})
           .finally(() => handle.dispose().catch(() => {}));
