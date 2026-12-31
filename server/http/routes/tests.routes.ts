@@ -1188,10 +1188,17 @@ router.post('/api/tests/import-bundle', requireRole('editor'), async (req, res) 
           continue;
         }
         const { projectId: _projectId, ...fields } = candidate.data;
+        // The export leaves an empty list out, so a list the file does not have is an empty one:
+        // without this the update keeps the old list and a pushed file cannot remove a precondition.
+        const emptied = Object.fromEntries(
+          (['preconditions', 'cleanups', 'dataFixtures', 'dataset'] as const)
+            .filter((field) => fields[field] === undefined)
+            .map((field) => [field, null]),
+        );
         const [row] = existing
           ? await tx
               .update(tests)
-              .set({ ...fields, updatedAt: new Date() })
+              .set({ ...emptied, ...fields, updatedAt: new Date() })
               .where(eq(tests.id, existing.id))
               .returning()
           : await tx
